@@ -75,7 +75,16 @@
 	);
 
 	// geometry for the butterfly (viewBox units)
-	const W = 620, H = 300, MID = 310, HALF = 230, TOP = 40, ROW = 58;
+	// sized to the space the card gives it, so tall screens get taller rows instead of empty space
+	let lw = $state(620);
+	let lh = $state(300);
+	const W = $derived(Math.max(320, lw));
+	const H = $derived(Math.max(240, lh));
+	const MID = $derived(W / 2);
+	const HALF = $derived(W / 2 - 84);
+	const TOP = 34;
+	const ROW = $derived((H - TOP) / levels.length);
+	const BH = $derived(Math.max(24, Math.min(52, ROW * 0.5)));
 	const bx = (v: number) => (v / maxShare) * HALF;
 	const meanX = (d: number[], m: number | null) => {
 		if (m == null) return null;
@@ -91,33 +100,35 @@
 
 <div class="views">
 	<section class="left">
-		<svg viewBox="0 0 {W} {H}" role="img" aria-label="Butterfly chart of acuity share by patient group, split by arrival method">
+		<div class="svgwrap" bind:clientWidth={lw} bind:clientHeight={lh}>
+		<svg width={W} height={H} role="img" aria-label="Butterfly chart of acuity share by patient group, split by arrival method">
 			<text x={MID - HALF / 2} y="18" text-anchor="middle" class="gl" style:fill={COLORS.focus}>{focusName}</text>
 			<text x={MID + HALF / 2} y="18" text-anchor="middle" class="gl" style:fill={COLORS.baseline}>Non-cardiac</text>
 			{#each levels as a, i}
-				{@const y = TOP + i * ROW}
+				{@const y = TOP + i * ROW + (ROW - BH) / 2}
 				<g class="row" class:sel={selected === a} class:dim={step >= 1 && !hi(a)} role="button" tabindex="0"
 					aria-pressed={selected === a} aria-label={`Show pain for acuity ${a}`}
 					onclick={() => choose(a)} onkeydown={(e) => (e.key === 'Enter' || e.key === ' ') && choose(a)}>
-					<rect x="0" y={y - 6} width={W} height={ROW - 8} rx="10" class="hit" />
+					<rect x="0" y={y - 8} width={W} height={BH + 16} rx="10" class="hit" />
 					{#each [0, 1] as gi}
 						{@const r = butterfly[gi][i]}
 						{#each r.parts as p, k}
 							{@const before = r.parts.slice(0, k).reduce((s, v) => s + v, 0)}
-							<rect x={gi === 0 ? MID - 34 - bx(before + p) : MID + 34 + bx(before)} y={y + 4} width={Math.max(0, bx(p) - 0.5)} height="30"
+							<rect x={gi === 0 ? MID - 34 - bx(before + p) : MID + 34 + bx(before)} y={y} width={Math.max(0, bx(p) - 0.5)} height={BH}
 								fill={groups[gi].colors[k]} class="seg"
 								role="presentation"
 								onmousemove={(e) => showTip(e, [`${groups[gi].name} · acuity ${a}`, `${pct(r.share)} of the group's visits`, `${arrival[k].label}: ${pct(r.share ? p / r.share : 0)} of these`, `n ≈ ${fmtInt(r.n)}`])}
 								onmouseleave={hideTip} />
 						{/each}
-						<text x={gi === 0 ? MID - 40 - bx(r.share) : MID + 40 + bx(r.share)} y={y + 24}
+						<text x={gi === 0 ? MID - 40 - bx(r.share) : MID + 40 + bx(r.share)} y={y + BH / 2 + 5}
 							text-anchor={gi === 0 ? 'end' : 'start'} class="val" style:fill={groups[gi].line}>{pct(r.share)}</text>
 					{/each}
-					<text x={MID} y={y + 18} text-anchor="middle" class="al">Acuity</text>
-					<text x={MID} y={y + 33} text-anchor="middle" class="an">{a}</text>
+					<text x={MID} y={y + BH / 2 - 4} text-anchor="middle" class="al">Acuity</text>
+					<text x={MID} y={y + BH / 2 + 13} text-anchor="middle" class="an">{a}</text>
 				</g>
 			{/each}
 		</svg>
+		</div>
 		<div class="legend">
 			{#each arrival as ar, k}
 				<span><i style:background={CARD[k]}></i><i style:background={NONC[k]}></i>{ar.label}</span>
@@ -126,8 +137,10 @@
 	</section>
 
 	<section class="right" aria-live="polite">
-		<h3>Inside acuity {selected}{selected === '1' ? ' (most urgent)' : ''}</h3>
-		<p class="rs">Pain 0–10 · darker = more · ◆ = mean</p>
+		<header>
+			<h3>Inside acuity {selected}{selected === '1' ? ' (most urgent)' : ''}</h3>
+			<p class="rs">Pain 0–10 · darker = more · ◆ = mean</p>
+		</header>
 		{#each detail as d}
 			<div class="strip">
 				<div class="sl">
@@ -162,8 +175,11 @@
 <style>
 	.title { font-size: 1.1rem; font-weight: 700; }
 	.sub { font-size: 0.8rem; color: #64748b; margin-top: 4px; line-height: 1.45; }
-	.views { display: grid; grid-template-columns: minmax(0, 1.55fr) minmax(220px, 1fr); grid-template-rows: minmax(0, 1fr); gap: 16px; margin-top: 10px; flex: 1 1 auto; min-height: 0; align-items: start; }
-	svg { display: block; width: 100%; height: auto; }
+	.views { display: grid; grid-template-columns: minmax(0, 1.55fr) minmax(220px, 1fr); grid-template-rows: minmax(0, 1fr); gap: 16px; margin-top: 10px; flex: 1 1 auto; min-height: 0; align-items: stretch; }
+	.left { display: flex; flex-direction: column; min-height: 0; }
+	.svgwrap { flex: 1 1 auto; min-height: 0; overflow: hidden; }
+	svg { display: block; }
+	.bar { width: 100%; }
 	.gl { font-size: 14px; font-weight: 800; }
 	.al { font-size: 10px; font-weight: 700; fill: #64748b; text-transform: uppercase; letter-spacing: 0.06em; }
 	.an { font-size: 17px; font-weight: 800; fill: #172033; }
@@ -178,12 +194,13 @@
 	.legend span { display: inline-flex; align-items: center; gap: 3px; }
 	.legend i { width: 10px; height: 10px; border-radius: 2px; display: inline-block; }
 	/* compact so the panel always fits inside the card */
-	.right { background: #fbfcfe; border: 1px solid #e6ebf3; border-radius: 14px; padding: 10px 12px; max-height: 100%; overflow: auto; }
+	.right { background: #fbfcfe; border: 1px solid #e6ebf3; border-radius: 14px; padding: 10px 12px; max-height: 100%; overflow: auto;
+		display: flex; flex-direction: column; justify-content: space-evenly; }
 	.right h3 { margin: 0; font-size: 0.95rem; }
 	.rs { margin: 1px 0 6px; font-size: 0.7rem; color: #64748b; }
 	.strip { margin-bottom: 6px; }
 	.sl { display: flex; justify-content: space-between; gap: 8px; flex-wrap: wrap; font-size: 0.75rem; color: #475569; }
-	.bar { height: 20px; border-radius: 4px; }
+	.bar { height: clamp(18px, 3.2vh, 34px); border-radius: 4px; }
 	.nums { font-size: 0.7rem; color: #475569; white-space: nowrap; }
 	.hidden { font-size: 0.75rem; color: #94a3b8; padding: 6px 0; }
 	.amb { margin-top: 6px; padding-top: 6px; font-size: 0.75rem; border-top: 1px dashed #e2e8f0; color: #334155; }
