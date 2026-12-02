@@ -135,19 +135,13 @@
 
 	// Scene 3 conclusion depends on where the gap actually lives.
 	const admText = $derived(
-		N ? (few(N.kAdm)
-			? `Only patients <b>admitted</b> to the hospital: longer in just <b>${N.kAdm.k} of ${N.kAdm.n}</b> levels — once admitted, ${G} patients move through the ED about as fast as everyone else.`
-			: `Only patients <b>admitted</b> to the hospital: still longer in <b>${N.kAdm.k} of ${N.kAdm.n}</b> levels.`) : ''
+		N ? `The box plots show the interquartile lengths of stay in the ED. We can look at these distributions for patients admitted to the hospital from the ED, as well as patients who were sent home.` : ''
 	);
 	const homeText = $derived(
-		N ? (few(N.kAdm) && mostly(N.kHome)
-			? `Only patients <b>discharged home</b>: longer in <b>${N.kHome.k} of ${N.kHome.n}</b> levels. The extra time comes mainly from ${G} patients who are eventually <b>sent home</b> — one possible reason is the long work-up needed to rule out a heart problem.`
-			: mostly(N.kHome) && mostly(N.kAdm)
-				? `Only patients <b>discharged home</b>: longer in <b>${N.kHome.k} of ${N.kHome.n}</b> levels. The pattern holds whichever way the visit ends.`
-				: `Only patients <b>discharged home</b>: longer in <b>${N.kHome.k} of ${N.kHome.n}</b> levels.`) : ''
+		N ? `Hospital admissions are likely to be completed in 4–15 hours, while people discharged home have more variable stay time.` : ''
 	);
 	const painText = $derived(
-		N ? `Interestingly, more urgent conditions reported less pain than less urgent conditions.` : ''
+		N ? `Interestingly, more urgent conditions reported less pain than less urgent conditions. See the average pain scores are lower for more severe acuities` : ''
 	);
 	const chestLink = $derived(
 		N && N.losHi?.g === N.admLo?.g
@@ -206,12 +200,12 @@
 		<!-- ================= Stage 1 · Triage ================= -->
 		<div id="stage-triage" class="stage">
 				<PatientScene stage={0} kicker="Stage 1 · Triage" title="Triage nurse determines urgency of patient condition" />
-			<StoryScene num="1" kicker="Triage" title="More urgent, but less pain"
+			<StoryScene num="1" kicker="Triage" title="How gender and reported pain affect triage acuity"
 				steps={[
-					`Cardiac visits are much more likely to have high acuity (1–2) than non-cardiac visits: <b class="c">${pct(N.acu12F)}</b> to <b class="n">${pct(N.acu12B)}</b>.`,
-					`Across gender, cardiac patients were much more likely than non-cardiac patients to have a high-acuity visit (explore by toggling gender in the upper right).`,
+					`Cardiac visits are much more likely to have a serious acuity (1–2) than non-cardiac visits: <b class="c">${pct(N.acu12F)}</b> to <b class="n">${pct(N.acu12B)}</b>.`,
+					`This pattern is true across gender. Click on the patient group to see how the spider chart changes.`,
 					painText,
-					`Women were more likely than men to report higher pain scores for the same acuity conditions.`
+					`Women were more likely than men to report higher pain scores for the same acuity conditions. We can conclude this because the higher pain levels shift right when we switch from women to men.`
 				]}>
 				{#snippet graphic(step)}
 					{#if step <= 1}<SankeyRadar cube={cube!} {step} />{:else}<MorphChart cube={cube!} step={step - 2} />{/if}
@@ -221,13 +215,13 @@
 
 		<!-- ================= Stage 2 · ED stay ================= -->
 		<div id="stage-stay" class="stage">
-			<PatientScene stage={1} kicker="Stage 2 · ED stay" title="The patient waits" />
+			<PatientScene stage={1} kicker="Stage 2 · ED stay" title="The patient waits, gets tested + monitored during their stay in the ED" />
 			<StoryScene num="2" kicker="ED stay" title="Condition, acuity, and gender's effects on stay length"
 				steps={[
 					`Instead of one bar chart per question, this matrix holds <b>four things at once</b>: heart condition (rows), triage acuity (columns), gender (the two halves of each cell) and median stay (color).`,
+					`The highest acuity (1) patients don't stay the longest. This makes sense because this likely means they are triaged more quickly.`,
 					`Now the color shows the <b>gap between women and men</b>. Purple means women stay longer; orange means men do. Read across a row to see whether the gap holds at every urgency level.`,
-					`<b>Findings</b><br>Women cardiac patients stay longer in 4 of 4 acuity levels.`,
-					`Hospital admissions are likely to be completed in 4–15 hours, while people discharged home have more variable stay time.`
+					`<b>Findings</b><br>Women cardiac patients stay longer in 4 of 4 acuity levels.`
 				]}>
 				{#snippet graphic(step)}<StayMatrix cube={cube!} {step} />{/snippet}
 			</StoryScene>
@@ -241,10 +235,10 @@
 				steps={[
 					admText,
 					homeText,
-					`Here every heart condition is one bubble: <b>further right</b> = longer ED stay, <b>higher</b> = more often admitted, <b>bigger</b> = more visits.`,
+					`The bottom plot summarizes the data in a different way. Here every heart condition is one bubble: <b>further right</b> = longer ED stay, <b>higher</b> = more often admitted, <b>bigger</b> = more visits. Select a ED stay window to explore a subsection of the data.`,
 					`Each bubble now splits into <b>women (circle)</b> and <b>men (diamond)</b>, joined by a line. A long line means a big gender gap; hover for both values.`,
 					`Against the non-cardiac baseline, chest pain sits alone in the <b>longer stay, fewer admitted</b> corner, while MI and heart failure are admitted quickly. Click a bubble to follow that condition.`,
-					`<b>Findings</b><ul><li>Men were more likely than women to be admitted to the hospital when presenting with an MI (87% vs 72%).</li><li>Chest pain stays the longest in the ED, but only 26% are admitted to the hospital.</li></ul>`
+					`Men were more likely than women to be admitted to the hospital when presenting with an MI (87% vs 72%). Chest pain stays the longest in the ED, but only 26% are admitted to the hospital.`
 				]}>
 				{#snippet graphic(step)}
 					<div class="coordinated-views">

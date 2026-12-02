@@ -70,11 +70,11 @@
 	const kW = $derived(womenLonger.filter((c) => c.f! > c.m!).length);
 </script>
 
-<div class="title">{step === 0 ? 'Median ED stay: condition × acuity × gender' : 'Gender gap in ED stay (women − men)'}</div>
+<div class="title">{step <= 1 ? 'Median ED stay: condition × acuity × gender' : 'Gender gap in ED stay (women − men)'}</div>
 <div class="sub">
 	Each cell: <b>upper-left = women</b>, <b>lower-right = men</b>. Hatched = too few visits to show.
 	<span class="legend">
-		{#if step === 0}
+		{#if step <= 1}
 			{LO} h <span class="bar" style:background={`linear-gradient(90deg, ${seq.join(',')})`}></span> {HI}+ h
 		{:else}
 			men longer <span class="bar" style:background="linear-gradient(90deg,#e66101,#f7f7f7,#5e3c99)"></span> women longer
@@ -100,8 +100,8 @@
 			{#each r.cells as c, j}
 				{@const x = m.left + j * cw + 2}
 				{@const cwi = cw - 4} {@const rhi = rh - 4}
-				{@const fc = step === 0 ? stayColor(c.f) : gapColor(c.f != null && c.m != null ? c.f - c.m : null)}
-				{@const mc = step === 0 ? stayColor(c.m) : gapColor(c.f != null && c.m != null ? c.f - c.m : null)}
+				{@const fc = step <= 1 ? stayColor(c.f) : gapColor(c.f != null && c.m != null ? c.f - c.m : null)}
+				{@const mc = step <= 1 ? stayColor(c.m) : gapColor(c.f != null && c.m != null ? c.f - c.m : null)}
 				<g role="presentation"
 					onmousemove={(e) => showTip(e, [`${label(r.g)} · acuity ${c.a}`,
 						`Women: ${c.f != null ? fmt1(c.f) + ' h' : 'hidden'}${c.nf ? ` (n ≈ ${fmtInt(c.nf)})` : ''}`,
@@ -111,9 +111,9 @@
 					<path d={`M${x},${y + 2} L${x + cwi},${y + 2} L${x},${y + 2 + rhi} Z`} fill={fc ?? 'url(#hatch)'} class="tri" />
 					<path d={`M${x + cwi},${y + 2} L${x + cwi},${y + 2 + rhi} L${x},${y + 2 + rhi} Z`} fill={mc ?? 'url(#hatch)'} class="tri" />
 					<rect x={x} y={y + 2} width={cwi} height={rhi} fill="none" stroke="#fff" stroke-width="2" rx="3" />
-					{#if step === 1 && c.f != null && c.m != null}
+					{#if step >= 2 && c.f != null && c.m != null}
 						<text x={x + cwi / 2} y={y + 2 + rhi / 2 + 4} text-anchor="middle" class="gap" class:light={gapDark(c.f - c.m)}>{c.f - c.m >= 0 ? '+' : ''}{fmt1(c.f - c.m)}</text>
-					{:else if step === 0 && cwi > 110}
+					{:else if step <= 1 && cwi > 110}
 						<text x={x + 8} y={y + 18} class="v" class:light={stayDark(c.f)}>{c.f != null ? fmt1(c.f) : ''}</text>
 						<text x={x + cwi - 8} y={y + rhi - 4} text-anchor="end" class="v" class:light={stayDark(c.m)}>{c.m != null ? fmt1(c.m) : ''}</text>
 					{/if}
@@ -121,7 +121,7 @@
 			{/each}
 		{/each}
 		<text x={m.left} y={h - 14} class="foot">
-			{step === 0 ? 'Darker = longer stay. Hover a cell for both values and the gap.' : `Women stay longer than men in ${kW} of ${womenLonger.length} condition × acuity cells.`}
+			{step <= 1 ? 'Darker = longer stay. Hover a cell for both values and the gap.' : `Women stay longer than men in ${kW} of ${womenLonger.length} condition × acuity cells.`}
 		</text>
 	</svg>
 </div>
