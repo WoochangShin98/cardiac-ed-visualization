@@ -84,7 +84,7 @@
 
 	.graphic { position: relative; }
 	.graphic-inner {
-		position: sticky; top: calc(8vh + 52px); height: calc(84vh - 52px);
+		position: sticky; top: calc(8vh + 52px + var(--terms-h, 0px)); height: calc(84vh - 52px - var(--terms-h, 0px));
 		background: #fff; border-radius: 20px; border: 1px solid #e6ebf3;
 		box-shadow: 0 16px 40px rgba(23, 43, 77, 0.08);
 		padding: 22px 24px; display: flex; flex-direction: column;

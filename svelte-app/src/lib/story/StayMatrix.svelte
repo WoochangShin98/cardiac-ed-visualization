@@ -32,7 +32,9 @@
 
 	// color scales
 	const LO = 2, HI = 8;
-	const seq = ['#ffffff', '#f1f1f1', '#d4d4d4', '#737373', '#262626'];
+	// colorblind-safe sequential scale (viridis): light yellow = short stay, dark purple = long stay.
+	// Viridis keeps a steady lightness ramp, so it also reads correctly in grayscale.
+	const seq = ['#fde725', '#5ec962', '#21918c', '#3b528b', '#440154'];
 	function lerp(a: string, b: string, t: number) {
 		const p = (s: string) => [1, 3, 5].map((i) => parseInt(s.slice(i, i + 2), 16));
 		const [x, y] = [p(a), p(b)];
@@ -44,10 +46,14 @@
 		const i = Math.min(seq.length - 2, Math.floor(t));
 		return lerp(seq[i], seq[i + 1], t - i);
 	};
+	// pick white or dark text for a value printed on a colored cell
+	const stayDark = (v: number | null) => v != null && (v - LO) / (HI - LO) > 0.45;
+	const gapDark = (d: number | null) => d != null && Math.abs(d) / 1.2 > 0.6;
 	const gapColor = (d: number | null) => {
 		if (d == null) return null;
 		const t = Math.max(-1, Math.min(1, d / 1.2));
-		return t >= 0 ? lerp('#f8fafc', '#9333ea', t) : lerp('#f8fafc', '#0d9488', -t);
+		// colorblind-safe diverging scale (PuOr): purple = women longer, orange = men longer
+		return t >= 0 ? lerp('#f7f7f7', '#5e3c99', t) : lerp('#f7f7f7', '#e66101', -t);
 	};
 
 	let w = $state(700);
@@ -71,7 +77,7 @@
 		{#if step === 0}
 			{LO} h <span class="bar" style:background={`linear-gradient(90deg, ${seq.join(',')})`}></span> {HI}+ h
 		{:else}
-			men longer <span class="bar" style:background="linear-gradient(90deg,#0d9488,#f8fafc,#9333ea)"></span> women longer
+			men longer <span class="bar" style:background="linear-gradient(90deg,#e66101,#f7f7f7,#5e3c99)"></span> women longer
 		{/if}
 	</span>
 </div>
@@ -106,10 +112,10 @@
 					<path d={`M${x + cwi},${y + 2} L${x + cwi},${y + 2 + rhi} L${x},${y + 2 + rhi} Z`} fill={mc ?? 'url(#hatch)'} class="tri" />
 					<rect x={x} y={y + 2} width={cwi} height={rhi} fill="none" stroke="#fff" stroke-width="2" rx="3" />
 					{#if step === 1 && c.f != null && c.m != null}
-						<text x={x + cwi / 2} y={y + 2 + rhi / 2 + 4} text-anchor="middle" class="gap">{c.f - c.m >= 0 ? '+' : ''}{fmt1(c.f - c.m)}</text>
+						<text x={x + cwi / 2} y={y + 2 + rhi / 2 + 4} text-anchor="middle" class="gap" class:light={gapDark(c.f - c.m)}>{c.f - c.m >= 0 ? '+' : ''}{fmt1(c.f - c.m)}</text>
 					{:else if step === 0 && cwi > 110}
-						<text x={x + 8} y={y + 18} class="v">{c.f != null ? fmt1(c.f) : ''}</text>
-						<text x={x + cwi - 8} y={y + rhi - 4} text-anchor="end" class="v">{c.m != null ? fmt1(c.m) : ''}</text>
+						<text x={x + 8} y={y + 18} class="v" class:light={stayDark(c.f)}>{c.f != null ? fmt1(c.f) : ''}</text>
+						<text x={x + cwi - 8} y={y + rhi - 4} text-anchor="end" class="v" class:light={stayDark(c.m)}>{c.m != null ? fmt1(c.m) : ''}</text>
 					{/if}
 				</g>
 			{/each}
@@ -131,7 +137,8 @@
 	.row { font-size: 13px; font-weight: 800; }
 	.row.sel { text-decoration: underline; }
 	.tri { transition: fill 0.7s ease; }
-	.v { font-size: 11px; font-weight: 700; fill: #1e293b; paint-order: stroke; stroke: #ffffffaa; stroke-width: 3px; pointer-events: none; }
+	.v { font-size: 11.5px; font-weight: 800; fill: #1e293b; pointer-events: none; }
+	.v.light, .gap.light { fill: #fff; }
 	.gap { font-size: 12px; font-weight: 800; fill: #1e293b; pointer-events: none; }
 	.foot { font-size: 12.5px; font-weight: 700; fill: #334155; }
 </style>

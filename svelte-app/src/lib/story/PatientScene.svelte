@@ -35,32 +35,50 @@
 		terms?: { t: string; d: string }[];
 	} = $props();
 
-	// x position of the patient at each station (viewBox units)
-	const STOP = [360, 620, 850];
+	// x position of the patient at each station (viewBox units).
+	// The disposition stop sits just in front of the doctor (x=850) so both figures and labels stay visible.
+	const STOP = [360, 620, 790];
 	const START = [120, 360, 620];
 
 	let el: HTMLElement;
-	let arrived = $state(false);
+	// walking is tied to scroll position: scroll down = walk forward, scroll up = walk back
+	let progress = $state(0);
 	let walking = $state(false);
+	const arrived = $derived(progress >= 0.98);
 
 	$effect(() => {
-		const obs = new IntersectionObserver(
-			(entries) => {
-				for (const e of entries) {
-					if (e.isIntersecting && !arrived) {
-						arrived = true;
-						walking = !reduceMotion();
-						setTimeout(() => (walking = false), 1900);
-					}
-				}
-			},
-			{ threshold: 0.45 }
-		);
-		obs.observe(el);
-		return () => obs.disconnect();
+		let raf = 0;
+		let idle: ReturnType<typeof setTimeout> | undefined;
+		let last = -1; // plain variable so this effect does not re-run on every scroll update
+		const update = () => {
+			raf = 0;
+			const r = el.getBoundingClientRect();
+			const vh = window.innerHeight || 1;
+			// 0 when the scene's top is near the bottom of the screen, 1 once it has risen ~85% of the screen,
+			// so the walk is spread over a long scroll distance instead of happening all at once
+			const next = Math.max(0, Math.min(1, (vh * 0.95 - r.top) / (vh * 0.85)));
+			if (Math.abs(next - last) > 0.001) {
+				walking = !reduceMotion() && next > 0 && next < 1;
+				clearTimeout(idle);
+				idle = setTimeout(() => (walking = false), 700);
+			}
+			last = next;
+			progress = reduceMotion() ? (next > 0 ? 1 : 0) : next;
+		};
+		const onScroll = () => { if (!raf) raf = requestAnimationFrame(update); };
+		update();
+		window.addEventListener('scroll', onScroll, { passive: true });
+		window.addEventListener('resize', onScroll);
+		return () => {
+			window.removeEventListener('scroll', onScroll);
+			window.removeEventListener('resize', onScroll);
+			cancelAnimationFrame(raf);
+			clearTimeout(idle);
+		};
 	});
 
-	const x = $derived(arrival ? (arrived ? 120 : -60) : (arrived ? STOP[stage ?? 0] : START[stage ?? 0]));
+	const lerp = (from: number, to: number) => from + (to - from) * progress;
+	const x = $derived(arrival ? lerp(-60, 120) : lerp(START[stage ?? 0], STOP[stage ?? 0]));
 	const label = ['Triage', 'ED Stay', 'Disposition'];
 </script>
 
@@ -182,8 +200,9 @@
 			{:else if male}
 				{@render body('m')}
 			{:else}
-				<!-- "All": use one neutral patient -->
-				{@render body('p')}
+				<!-- "All": a woman and a man walk together -->
+				<g transform="translate(-19 33) scale(0.86)">{@render body('f')}</g>
+				<g transform="translate(19 33) scale(0.86)" class="p2">{@render body('m')}</g>
 			{/if}
 			<text x="0" y="96" text-anchor="middle" class="patient">Patient</text>
 			{#if tag}
@@ -203,7 +222,7 @@
 
 <style>
 	.ps { max-width: 1100px; margin: 0 auto; padding: 14vh 28px 4vh; scroll-margin-top: 60px; }
-	.section-header { position: sticky; top: 58px; z-index: 4; margin-bottom: 18px; padding: 0 0 4px; background: rgba(244, 246, 250, 0.96); backdrop-filter: blur(6px); }
+	.section-header { position: relative; z-index: 4; margin-bottom: 18px; padding: 0 0 4px; background: rgba(244, 246, 250, 0.96); backdrop-filter: blur(6px); }
 	.head { display: flex; flex-direction: column; gap: 4px; padding: 10px 0 8px; }
 	.kicker { font-size: 0.78rem; font-weight: 800; letter-spacing: 0.12em; text-transform: uppercase; color: #b45309; }
 	h2 { margin: 0; font-size: clamp(1.7rem, 3.4vw, 2.6rem); letter-spacing: -0.025em; line-height: 1.12; }
@@ -218,7 +237,7 @@
 	.av { animation: pop 0.4s ease-out; }
 	@keyframes pop { from { opacity: 0; } }
 	.patient { font-size: 13px; font-weight: 800; fill: #2563eb; }
-	.patient { transition: transform 1.8s cubic-bezier(0.4, 0, 0.2, 1); }
+	.patient { transition: transform 0.7s cubic-bezier(0.25, 0.8, 0.35, 1); }
 	.patient.walking { animation: bob 0.45s ease-in-out infinite; }
 	.patient.walking .leg.l { animation: swingL 0.45s ease-in-out infinite; transform-box: fill-box; transform-origin: 50% 0; }
 	.patient.walking .leg.r { animation: swingR 0.45s ease-in-out infinite; transform-box: fill-box; transform-origin: 50% 0; }
@@ -237,4 +256,5 @@
 	.term b { font-size: 0.92rem; color: #172b4d; }
 	.term span { font-size: 0.86rem; line-height: 1.45; color: #475569; }
 	@media (prefers-reduced-motion: reduce) { .patient { transition: none; } .talk { transition: none; } }
+	.patient.walking .p2 .leg { animation-delay: -0.22s; }
 </style>

@@ -131,8 +131,8 @@
 					{@render figure('m', l.color, 0)}
 				{:else}
 					<!-- "All": a woman and a man walk out together -->
-					<g transform="translate(-13 4) scale(0.88)">{@render figure('f', l.color, 1)}</g>
-					<g transform="translate(13 4) scale(0.88)">{@render figure('m', l.color, 2)}</g>
+					<g transform="translate(-13 9) scale(0.88)">{@render figure('f', l.color, 1)}</g>
+					<g transform="translate(13 9) scale(0.88)">{@render figure('m', l.color, 2)}</g>
 				{/if}
 			</g>
 			{#if done}

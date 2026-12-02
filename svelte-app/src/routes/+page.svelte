@@ -20,6 +20,7 @@
 	import StayMatrix from '#lib/story/StayMatrix.svelte';
 	import PatientScene from '#lib/story/PatientScene.svelte';
 	import StageCharts from '#lib/story/StageCharts.svelte';
+	import StageTerms from '#lib/story/StageTerms.svelte';
 
 	import FilterBar from '#lib/components/FilterBar.svelte';
 	import LosByAcuity from '#lib/components/LosByAcuity.svelte';
@@ -180,6 +181,30 @@
 			{ id: 'stage-dispo', label: 'Disposition' },
 			{ id: 'explore', label: 'Explore' }
 		]} />
+		<StageTerms sets={[
+			{ id: 'stage-triage', label: 'Triage', terms: [
+				{ t: 'Triage', s: 'first check by a nurse', d: 'The first check by a nurse, who decides how quickly the patient needs care.' },
+				{ t: 'Acuity (ESI 1–5)', s: '1 = most urgent, 5 = least', d: '1 = needs care immediately, 5 = least urgent. A lower number means more urgent.' },
+				{ t: 'Pain score', s: 'patient-reported, 0–10', d: 'Pain reported by the patient, from 0 (none) to 10 (worst imaginable).' },
+				{ t: 'Arrival method', s: 'ambulance, walk-in, …', d: 'How the patient got to the ED: ambulance, helicopter, walk-in, or other.' }
+			] },
+			{ id: 'stage-stay', label: 'ED stay', terms: [
+				{ t: 'ED stay', s: 'arrival → leaving the ED', d: 'Total time from arriving at the ED to leaving it: waiting, tests, treatment, and waiting for a hospital bed. Not just time with a doctor.' },
+				{ t: 'Median', s: 'the middle value', d: 'Half of visits are shorter and half are longer. Less affected by a few very long stays than the average.' },
+				{ t: 'Acuity', s: '1 = most urgent', d: 'Triage level from 1 (needs care immediately) to 5 (least urgent).' }
+			] },
+			{ id: 'stage-dispo', label: 'Disposition', terms: [
+				{ t: 'Disposition', s: 'where the patient goes next', d: 'Where the patient goes after the ED: admitted, sent home, or other.' },
+				{ t: 'Admitted', s: 'moved into a hospital bed', d: 'Moved from the ED into a hospital bed for further care.' },
+				{ t: 'Other', s: 'transfer, left early, …', d: 'Everything else, e.g. transferred to another hospital or left before treatment was finished.' },
+				{ t: 'Box plot', s: 'box = middle 50%', d: 'The box holds the middle 50% of visits; the thick tick is the median; the line spans the 10th to 90th percentile.' }
+			] },
+			{ id: 'appendix-arrival', label: 'Arrival', terms: [
+				{ t: 'Cardiac (our definition)', s: '≥1 heart-related diagnosis', d: 'A visit with at least one heart-related ED diagnosis, grouped into 5 conditions: MI, heart failure, arrhythmia, other cardiovascular, chest pain.' },
+				{ t: 'Arrival transport', s: 'ambulance, walk-in, …', d: 'How the patient got to the ED: ambulance, helicopter, walk-in, or other.' },
+				{ t: 'Vital signs', s: 'heart rate, BP, O₂, …', d: 'Heart rate, blood pressure, oxygen level, breathing rate and temperature, measured when the patient arrives.' }
+			] }
+		]} />
 
 		<section class="journey-intro" aria-labelledby="journey-intro-title">
 			<div class="kicker">The ED journey</div>
@@ -188,13 +213,8 @@
 		</section>
 
 		<!-- ================= Stage 1 · Triage ================= -->
-		<div id="stage-triage">
-				<PatientScene stage={0} kicker="Stage 1 · Triage" title="Triage nurse determines urgency of patient condition"
-				terms={[
-					{ t: 'Triage', d: 'The first check by a nurse, who decides how quickly the patient needs care.' },
-					{ t: 'Acuity (ESI 1–5)', d: '1 = needs care immediately, 5 = least urgent. A lower number means more urgent.' },
-					{ t: 'Pain score', d: 'Pain reported by the patient, from 0 (none) to 10 (worst imaginable).' }
-				]} />
+		<div id="stage-triage" class="stage">
+				<PatientScene stage={0} kicker="Stage 1 · Triage" title="Triage nurse determines urgency of patient condition" />
 			<StoryScene num="1" kicker="Triage" title="More urgent, but less pain"
 				steps={[
 					`Cardiac visits are much more likely to have high acuity (1–2) than non-cardiac visits: <b class="c">${pct(N.acu12F)}</b> to <b class="n">${pct(N.acu12B)}</b>.`,
@@ -209,15 +229,12 @@
 		</div>
 
 		<!-- ================= Stage 2 · ED stay ================= -->
-		<div id="stage-stay">
-			<PatientScene stage={1} kicker="Stage 2 · ED stay" title="The patient waits"
-				terms={[
-					{ t: 'ED stay (length of stay)', d: 'Total time from arriving at the ED to leaving it: waiting, tests, treatment, and waiting for a hospital bed. Not just time with a doctor.' }
-				]} />
+		<div id="stage-stay" class="stage">
+			<PatientScene stage={1} kicker="Stage 2 · ED stay" title="The patient waits" />
 			<StoryScene num="2" kicker="ED stay" title="Condition, acuity, and gender's effects on stay length"
 				steps={[
 					`Instead of one bar chart per question, this matrix holds <b>four things at once</b>: heart condition (rows), triage acuity (columns), gender (the two halves of each cell) and median stay (color).`,
-					`Now the color shows the <b>gap between women and men</b>. Purple means women stay longer; teal means men do. Read across a row to see whether the gap holds at every urgency level.`,
+					`Now the color shows the <b>gap between women and men</b>. Purple means women stay longer; orange means men do. Read across a row to see whether the gap holds at every urgency level.`,
 					`<b>Findings</b><br>Women cardiac patients stay longer in 4 of 4 acuity levels.`,
 					`Hospital admissions are likely to be completed in 4–15 hours, while people discharged home have more variable stay time.`
 				]}>
@@ -226,14 +243,9 @@
 		</div>
 
 		<!-- ================= Stage 3 · Disposition ================= -->
-		<div id="stage-dispo">
+		<div id="stage-dispo" class="stage">
 			<PatientScene stage={2} kicker="Stage 3 · Disposition" title="Admitted upstairs, or sent home?"
-				admitted={pct(N.admF)} home={pct(N.homeF)}
-				terms={[
-					{ t: 'Disposition', d: 'Where the patient goes after the ED: admitted, sent home, or other.' },
-					{ t: 'Admitted', d: 'Moved from the ED into a hospital bed for further care.' },
-					{ t: 'Other', d: 'Everything else, e.g. transferred to another hospital or left before treatment was finished.' }
-				]} />
+				admitted={pct(N.admF)} home={pct(N.homeF)} />
 			<StoryScene num="3" kicker="Disposition" title="Who spends the extra time?"
 				steps={[
 					admText,
@@ -263,12 +275,7 @@
 				<h2>Arrival</h2>
 				<p>The arrival context and triage vital signs that begin the patient’s ED journey.</p>
 			</header>
-			<PatientScene arrival kicker="Appendix · Arrival" title="Patient arrival at the Emergency Department"
-				terms={[
-					{ t: 'Cardiac (our definition)', d: 'A visit with at least one heart-related ED diagnosis, grouped into 5 conditions: MI, heart failure, arrhythmia, other cardiovascular, chest pain.' },
-					{ t: 'Arrival transport', d: 'How the patient got to the ED: ambulance, helicopter, walk-in, or other.' },
-					{ t: 'Vital signs', d: 'Heart rate, blood pressure, oxygen level, breathing rate and temperature, measured when the patient arrives.' }
-				]} />
+			<PatientScene arrival kicker="Appendix · Arrival" title="Patient arrival at the Emergency Department" />
 			<StoryScene num="A1" kicker="Appendix · Arrival" title="Who comes in, and how?"
 				steps={[
 					`<b class="c">${pct(N.ambF)}</b> of ${G} patients arrive by ambulance, compared with <b class="n">${pct(N.ambB)}</b> of everyone else.`,
@@ -368,6 +375,7 @@
 {/if}
 
 <style>
+	.story { --terms-h: 46px; --stepper-h: 44px; }
 	:global(*) { box-sizing: border-box; }
 	:global(html) { scroll-behavior: smooth; }
 	:global(body) {

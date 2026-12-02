@@ -1,158 +1,191 @@
+<!--
+  Triage: two linked views (multi-view, multivariate).
+  LEFT  butterfly chart: share of each group's visits at acuity 1-4, each bar split by arrival method.
+        Shares (not counts) so cardiac and non-cardiac are comparable despite very different sizes.
+  RIGHT detail for the selected acuity row: reported pain (0-10) for cardiac / non-cardiac x women / men,
+        plus how many arrived by ambulance.
+  Click (or focus + Enter) an acuity row on the left to update the right panel.
+  Attributes shown together: patient group, acuity, arrival method, gender, pain.
+-->
 <script lang="ts">
-	import { COLORS, NON_CARDIAC, fmtInt, type Cube } from '#lib/cube.ts';
+	import { COLORS, NON_CARDIAC, CARDIAC_ALL, nz, fmt1, fmtInt, pct, type Cube, type Cell } from '#lib/cube.ts';
 	import { filters } from '#lib/state.svelte.ts';
 	import { storyCell } from './story.ts';
 	import { showTip, hideTip } from '#lib/tooltip.svelte.ts';
 
 	let { cube, step }: { cube: Cube; step: number } = $props();
-	let selectedPieGroup = $state(0);
 
 	const levels = ['1', '2', '3', '4'];
-	const arrivalOptions = [
-		{ key: 'AMBULANCE', label: 'Ambulance', index: 0, color: '#0f766e' },
-		{ key: 'WALK IN', label: 'Walk-in', index: 1, color: '#2563eb' },
-		{ key: 'HELICOPTER', label: 'Helicopter', index: 2, color: '#7c3aed' },
-		{ key: 'OTHER', label: 'Other', index: 3, color: '#d97706' },
-		{ key: 'UNKNOWN', label: 'Unknown', index: 4, color: '#94a3b8' }
+	const arrival = [
+		{ label: 'Ambulance', idx: [0] },
+		{ label: 'Helicopter', idx: [2] },
+		{ label: 'Walk-in', idx: [1] },
+		{ label: 'Other / unknown', idx: [3, 4] }
 	];
-	const cardiacAcuityColors = ['#071a52', '#123b9e', '#8bb8ff', '#eef7ff', '#dbeeff'];
-	const nonCardiacAcuityColors = ['#511504', '#8f2907', '#ffbf88', '#fff1df', '#ffe0b2'];
-	const cardiacArrivalColors = ['#0b3d91', '#2563eb', '#4f8df7', '#8bb8ff', '#dbeeff'];
-	const nonCardiacArrivalColors = ['#7c2d12', '#c2410c', '#ea580c', '#fb923c', '#fed7aa'];
-	const groupData = $derived([
-		{ key: filters.group, color: COLORS.focus },
-		{ key: NON_CARDIAC, color: COLORS.baseline }
+	const CARD = ['#0b3d91', '#5b21b6', '#4f8df7', '#bcd4fb'];
+	const NONC = ['#7c2d12', '#9d174d', '#f08a4b', '#fbd5b5'];
+	const PAIN_C = ['#f8fbff', '#eff6ff', '#dbeafe', '#bfdbfe', '#93c5fd', '#60a5fa', '#3b82f6', '#2563eb', '#1d4ed8', '#1e40af', '#172554'];
+	const PAIN_N = ['#fffaf5', '#fff7ed', '#ffedd5', '#fed7aa', '#fdba74', '#fb923c', '#f97316', '#ea580c', '#c2410c', '#9a3412', '#7c2d12'];
+
+	let selected = $state('2');
+	const focusName = $derived(filters.group === CARDIAC_ALL ? 'Cardiac' : filters.group);
+	const groups = $derived([
+		{ g: filters.group, name: focusName, colors: CARD, pain: PAIN_C, line: COLORS.focus },
+		{ g: NON_CARDIAC, name: 'Non-cardiac', colors: NONC, pain: PAIN_N, line: COLORS.baseline }
 	]);
-	const rows = $derived(
-		levels.map((acuity) =>
-			groupData.map((group) => {
-				const cell = storyCell(cube, group.key, { acuity });
-				const parts = arrivalOptions.map((option) => cell?.transport[option.index] ?? 0);
-				return { ...group, acuity, parts, n: parts.reduce((sum, value) => sum + value, 0) };
+
+	// LEFT: share of the group's visits (acuity 1-4) per acuity x arrival method
+	const butterfly = $derived(
+		groups.map((gr) => {
+			const cells = levels.map((a) => storyCell(cube, gr.g, { acuity: a }));
+			const total = cells.reduce((s, c) => s + (c?.n ?? 0), 0) || 1;
+			return levels.map((a, i) => {
+				const c = cells[i];
+				const t = c?.transport.map(nz) ?? [0, 0, 0, 0, 0];
+				const tt = t.reduce((x, y) => x + y, 0) || 1;
+				const share = (c?.n ?? 0) / total;
+				return { a, share, n: c?.n ?? 0, parts: arrival.map((ar) => (ar.idx.reduce((s, k) => s + t[k], 0) / tt) * share) };
+			});
+		})
+	);
+	const maxShare = $derived(Math.max(0.6, ...butterfly.flatMap((g) => g.map((r) => r.share))));
+
+	// RIGHT: pain distribution for the selected acuity, by group x gender
+	const painDist = (c: Cell | null) => {
+		const v = c?.pain.dist.map(nz) ?? [];
+		const t = v.reduce((x, y) => x + y, 0);
+		return t ? v.map((x) => x / t) : null;
+	};
+	const detail = $derived(
+		groups.flatMap((gr) =>
+			['Female', 'Male'].map((sex) => {
+				const c = storyCell(cube, gr.g, { acuity: selected, gender: sex });
+				const d = painDist(c);
+				return { gr, sex, c, d, mean: c?.pain.mean ?? null, severe: d ? d.slice(7).reduce((x, y) => x + y, 0) : null };
 			})
 		)
 	);
-	const maxCount = $derived(Math.max(...rows.flatMap((row) => row.map((value) => value.n)), 1));
-	const selectedPie = $derived(groupData[selectedPieGroup]);
-	const rowY = (index: number) => levels.length === 1 ? 165 : 60 + index * (200 / (levels.length - 1));
-	const pieColors = $derived(selectedPieGroup === 0 ? cardiacAcuityColors : nonCardiacAcuityColors);
-	const pieCounts = $derived(rows.map((row, index) => ({ acuity: levels[index], n: row[selectedPieGroup].n })));
-	const pieTotal = $derived(pieCounts.reduce((sum, value) => sum + value.n, 0) || 1);
-	const pieSegments = $derived.by(() => {
-		let start = -Math.PI / 2;
-		return pieCounts.map((item, index) => {
-			const end = start + (item.n / pieTotal) * Math.PI * 2;
-			const largeArc = end - start > Math.PI ? 1 : 0;
-			const x1 = 140 + 100 * Math.cos(start);
-			const y1 = 130 + 100 * Math.sin(start);
-			const x2 = 140 + 100 * Math.cos(end);
-			const y2 = 130 + 100 * Math.sin(end);
-			const path = item.n === 0 ? '' : item.n === pieTotal
-				? 'M 140 30 A 100 100 0 1 1 139.99 30 Z'
-				: `M 140 130 L ${x1} ${y1} A 100 100 0 ${largeArc} 1 ${x2} ${y2} Z`;
-			start = end;
-			return { ...item, index, path };
-		});
-	});
-	const label = (group: string) => (group === NON_CARDIAC ? 'Non-cardiac' : group);
-	const activeAcuity = (acuity: string) => step >= 1 && (acuity === '1' || acuity === '2');
-	const formatCount = (value: number) => fmtInt(Math.round(value));
-	const choosePieGroup = (index: number) => (selectedPieGroup = index);
-	const acuityColor = (groupIndex: number, acuityIndex: number) =>
-		(groupIndex === 0 ? cardiacAcuityColors : nonCardiacAcuityColors)[acuityIndex];
+	const amb = $derived(
+		groups.map((gr) => {
+			const c = storyCell(cube, gr.g, { acuity: selected });
+			const t = c?.transport.map(nz) ?? [];
+			const tt = t.reduce((x, y) => x + y, 0);
+			return tt ? (t[0] + t[2]) / tt : null;
+		})
+	);
+
+	// geometry for the butterfly (viewBox units)
+	const W = 620, H = 300, MID = 310, HALF = 230, TOP = 40, ROW = 58;
+	const bx = (v: number) => (v / maxShare) * HALF;
+	const meanX = (d: number[], m: number | null) => {
+		if (m == null) return null;
+		const lo = Math.floor(Math.min(10, Math.max(0, m)));
+		return (d.slice(0, lo).reduce((s, v) => s + v, 0) + (m - lo) * (d[lo] ?? 0)) * 300;
+	};
+	const hi = (a: string) => step >= 1 && (a === '1' || a === '2');
+	const choose = (a: string) => (selected = a);
 </script>
 
-<div class="title">How urgent is each visit at triage?</div>
-<div class="sub">Population pyramid · acuity by patient group, with each bar segmented by arrival method · 1 = most urgent · acuity 5 omitted because there are too few cases</div>
+<div class="title">Who is triaged as urgent, how they arrive, and how much it hurts</div>
+<div class="sub">Left: share of each group's visits at each acuity (1 = most urgent), split by arrival method. <b>Click a row</b> to see that acuity's pain on the right, by gender. Acuity 5 is omitted (too few cardiac visits).</div>
 
-<div class="group-tabs" role="tablist" aria-label="Select a patient group for the acuity breakdown">
-	{#each groupData as group, index}
-		<button class:active={selectedPieGroup === index} role="tab" aria-selected={selectedPieGroup === index} onclick={() => choosePieGroup(index)}>
-			<span class="swatch" style:background={group.color}></span>{label(group.key)}
-		</button>
-	{/each}
-</div>
-
-<div class="charts">
-	<div>
-		<svg viewBox="0 0 700 330" role="img" aria-label="Population pyramid of triage acuity visit counts segmented by arrival method">
-			{#each [0, 0.25, 0.5, 0.75, 1] as tick}
-				{@const count = tick * maxCount}
-				<line x1={350 - tick * 220} x2={350 - tick * 220} y1="48" y2="282" stroke={COLORS.grid} />
-				<line x1={350 + tick * 220} x2={350 + tick * 220} y1="48" y2="282" stroke={COLORS.grid} />
-				{#if tick > 0}
-					<text x={350 - tick * 220} y="305" class="tick" text-anchor="middle">{formatCount(count)}</text>
-					<text x={350 + tick * 220} y="305" class="tick" text-anchor="middle">{formatCount(count)}</text>
-				{/if}
-			{/each}
-			<line x1="350" x2="350" y1="42" y2="282" stroke="#94a3b8" stroke-width="2" />
-			<text x="225" y="28" class="group-label" text-anchor="middle">{label(groupData[0].key)}</text>
-			<text x="475" y="28" class="group-label" text-anchor="middle">Non-cardiac</text>
-			{#each levels as acuity, ai}
-				{@const y = rowY(ai)}
-				{#each [0, 1] as gi}
-					{@const row = rows[ai][gi]}
-					{#each row.parts as count, arrivalIndex}
-						{@const previous = row.parts.slice(0, arrivalIndex).reduce((sum, value) => sum + value, 0)}
-						<rect x={gi === 0 ? 350 - ((previous + count) / maxCount) * 220 : 350 + (previous / maxCount) * 220} y={y - 12} width={(count / maxCount) * 220} height="24" fill={(gi === 0 ? cardiacArrivalColors : nonCardiacArrivalColors)[arrivalIndex]} opacity={selectedPieGroup === gi ? 1 : 0.72} stroke="#fff" stroke-width="0.75" role="button" tabindex="0" aria-label={`Select ${label(groupData[gi].key)} for acuity breakdown`}
-							onclick={() => choosePieGroup(gi)} onkeydown={(event) => (event.key === 'Enter' || event.key === ' ') && choosePieGroup(gi)}
-							onmousemove={(event) => showTip(event, [`${label(groupData[gi].key)} · acuity ${acuity}`, `${arrivalOptions[arrivalIndex].label}: ${formatCount(count)} visits`])} onmouseleave={hideTip} />
+<div class="views">
+	<section class="left">
+		<svg viewBox="0 0 {W} {H}" role="img" aria-label="Butterfly chart of acuity share by patient group, split by arrival method">
+			<text x={MID - HALF / 2} y="18" text-anchor="middle" class="gl" style:fill={COLORS.focus}>{focusName}</text>
+			<text x={MID + HALF / 2} y="18" text-anchor="middle" class="gl" style:fill={COLORS.baseline}>Non-cardiac</text>
+			{#each levels as a, i}
+				{@const y = TOP + i * ROW}
+				<g class="row" class:sel={selected === a} class:dim={step >= 1 && !hi(a)} role="button" tabindex="0"
+					aria-pressed={selected === a} aria-label={`Show pain for acuity ${a}`}
+					onclick={() => choose(a)} onkeydown={(e) => (e.key === 'Enter' || e.key === ' ') && choose(a)}>
+					<rect x="0" y={y - 6} width={W} height={ROW - 8} rx="10" class="hit" />
+					{#each [0, 1] as gi}
+						{@const r = butterfly[gi][i]}
+						{#each r.parts as p, k}
+							{@const before = r.parts.slice(0, k).reduce((s, v) => s + v, 0)}
+							<rect x={gi === 0 ? MID - 34 - bx(before + p) : MID + 34 + bx(before)} y={y + 4} width={Math.max(0, bx(p) - 0.5)} height="30"
+								fill={groups[gi].colors[k]} class="seg"
+								role="presentation"
+								onmousemove={(e) => showTip(e, [`${groups[gi].name} · acuity ${a}`, `${pct(r.share)} of the group's visits`, `${arrival[k].label}: ${pct(r.share ? p / r.share : 0)} of these`, `n ≈ ${fmtInt(r.n)}`])}
+								onmouseleave={hideTip} />
+						{/each}
+						<text x={gi === 0 ? MID - 40 - bx(r.share) : MID + 40 + bx(r.share)} y={y + 24}
+							text-anchor={gi === 0 ? 'end' : 'start'} class="val" style:fill={groups[gi].line}>{pct(r.share)}</text>
 					{/each}
-				{/each}
-				<text x="350" y={y + 5} class="axis-label" text-anchor="middle">Acuity {acuity}</text>
+					<text x={MID} y={y + 18} text-anchor="middle" class="al">Acuity</text>
+					<text x={MID} y={y + 33} text-anchor="middle" class="an">{a}</text>
+				</g>
 			{/each}
 		</svg>
-	</div>
+		<div class="legend">
+			{#each arrival as ar, k}
+				<span><i style:background={CARD[k]}></i><i style:background={NONC[k]}></i>{ar.label}</span>
+			{/each}
+		</div>
+	</section>
 
-	<section class="pie-panel" aria-label={`Acuity breakdown for ${label(selectedPie.key)}`}>
-		<h3>Acuity breakdown</h3>
-		<p>{label(selectedPie.key)} · {formatCount(pieTotal)} visits</p>
-		<svg viewBox="0 0 280 280" role="img" aria-label={`Pie chart of acuity breakdown for ${label(selectedPie.key)}`}>
-			{#each pieSegments as segment}
-				{#if segment.path}
-					<path d={segment.path} fill={pieColors[segment.index]} stroke="#fff" stroke-width="2" role="presentation"
-						onmousemove={(event) => showTip(event, [`${label(selectedPie.key)} · acuity ${segment.acuity}`, `${formatCount(segment.n)} visits`, `${Math.round((segment.n / pieTotal) * 100)}% of group`])} onmouseleave={hideTip} />
+	<section class="right" aria-live="polite">
+		<h3>Inside acuity {selected}{selected === '1' ? ' (most urgent)' : ''}</h3>
+		<p class="rs">Pain 0–10 · darker = more · ◆ = mean</p>
+		{#each detail as d}
+			<div class="strip">
+				<div class="sl">
+					<span><b style:color={d.gr.line}>{d.gr.name}</b> · {d.sex === 'Female' ? 'women' : 'men'}</span>
+					{#if d.d}<span class="nums">mean <b>{fmt1(d.mean)}</b> · 7–10 <b>{pct(d.severe ?? 0)}</b></span>{/if}
+				</div>
+				{#if d.d}
+					<svg viewBox="0 0 300 26" preserveAspectRatio="none" class="bar" role="img" aria-label={`${d.gr.name} ${d.sex}: mean pain ${fmt1(d.mean)}`}>
+						{#each d.d as v, k}
+							{@const x0 = d.d.slice(0, k).reduce((s, q) => s + q, 0) * 300}
+							<rect x={x0} y="6" width={Math.max(0, v * 300 - 0.4)} height="16" fill={d.gr.pain[k]}
+								role="presentation" onmousemove={(e) => showTip(e, [`${d.gr.name} · ${d.sex === 'Female' ? 'women' : 'men'} · acuity ${selected}`, `Pain ${k}: ${pct(v)}`, `n ≈ ${fmtInt(d.c?.pain.n)}`])} onmouseleave={hideTip} />
+						{/each}
+						{#if d.mean != null}
+							{@const mx = meanX(d.d, d.mean) ?? 0}
+							<polygon points={`${mx},1 ${mx + 5},6 ${mx},11 ${mx - 5},6`} fill={d.gr.line} stroke="#fff" stroke-width="1" />
+						{/if}
+					</svg>
+				{:else}
+					<div class="hidden">Too few visits to show</div>
 				{/if}
-			{/each}
-			<circle cx="140" cy="130" r="48" fill="#fff" />
-			<text x="140" y="126" class="donut-total" text-anchor="middle">{formatCount(pieTotal)}</text>
-			<text x="140" y="143" class="donut-label" text-anchor="middle">visits</text>
-		</svg>
-		<div class="pie-legend">
-			{#each pieSegments as segment}
-				<span><i style:background={pieColors[segment.index]}></i>Acuity {segment.acuity}: {formatCount(segment.n)}</span>
-			{/each}
+			</div>
+		{/each}
+		<div class="amb">
+			Arrived by ambulance at this acuity:
+			<b style:color={COLORS.focus}>{amb[0] != null ? pct(amb[0]) : '–'}</b> {focusName.toLowerCase()} vs
+			<b style:color={COLORS.baseline}>{amb[1] != null ? pct(amb[1]) : '–'}</b> non-cardiac
 		</div>
 	</section>
 </div>
 
-<div class="legend"><span><i style:background={COLORS.focus}></i>{label(groupData[0].key)}</span><span><i style:background={COLORS.baseline}></i>Non-cardiac</span></div>
-<div class="arrival-legend"><b>Arrival method:</b>{#each arrivalOptions as option}<span><i style:background={cardiacArrivalColors[option.index]}></i><i style:background={nonCardiacArrivalColors[option.index]}></i>{option.label}</span>{/each}<span class="color-note">blue shades = cardiac · orange shades = non-cardiac</span></div>
-
 <style>
 	.title { font-size: 1.1rem; font-weight: 700; }
 	.sub { font-size: 0.8rem; color: #64748b; margin-top: 4px; line-height: 1.45; }
-	.group-tabs { display: flex; flex-wrap: wrap; gap: 6px; margin: 12px 0 4px; }
-	.group-tabs button { display: inline-flex; align-items: center; gap: 5px; font: inherit; font-size: 0.72rem; padding: 5px 9px; border: 1px solid #cbd5e1; border-radius: 999px; background: #fff; color: #475569; cursor: pointer; }
-	.group-tabs button.active { border-color: #2563eb; background: #eef4ff; color: #172033; font-weight: 700; }
-	.swatch { width: 9px; height: 9px; border-radius: 2px; }
-	.charts { display: grid; grid-template-columns: minmax(0, 1.65fr) minmax(190px, 0.75fr); gap: 12px; align-items: start; }
-	svg { display: block; width: 100%; height: auto; margin-top: 8px; }
-	.pie-panel { padding: 10px 10px 8px; border: 1px solid #e6ebf3; border-radius: 12px; background: #fbfcfe; }
-	.pie-panel h3 { margin: 0; font-size: 0.9rem; }
-	.pie-panel p { margin: 3px 0 0; color: #64748b; font-size: 0.72rem; }
-	.pie-panel svg { max-width: 230px; margin: 4px auto 0; }
-	.donut-total { font-size: 18px; font-weight: 800; fill: #172033; }
-	.donut-label { font-size: 10px; fill: #64748b; }
-	.pie-legend { display: grid; gap: 4px; font-size: 0.68rem; color: #475569; }
-	.pie-legend span, .legend span { display: inline-flex; align-items: center; gap: 5px; }
-	.pie-legend i, .legend i { width: 9px; height: 9px; border-radius: 2px; display: inline-block; }
-	.legend { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 2px; font-size: 0.72rem; color: #475569; }
-	.arrival-legend { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin-top: 6px; font-size: 0.7rem; color: #475569; }
-	.arrival-legend span { display: inline-flex; align-items: center; gap: 4px; }
-	.arrival-legend i { width: 9px; height: 9px; border-radius: 2px; display: inline-block; }
-	.tick { font-size: 10px; fill: #64748b; }
-	.axis-label { font-size: 11px; font-weight: 700; fill: #172033; }
-	.group-label { font-size: 12px; font-weight: 800; fill: #172033; }
-	@media (max-width: 760px) { .charts { grid-template-columns: 1fr; } }
+	.views { display: grid; grid-template-columns: minmax(0, 1.55fr) minmax(220px, 1fr); grid-template-rows: minmax(0, 1fr); gap: 16px; margin-top: 10px; flex: 1 1 auto; min-height: 0; align-items: start; }
+	svg { display: block; width: 100%; height: auto; }
+	.gl { font-size: 14px; font-weight: 800; }
+	.al { font-size: 10px; font-weight: 700; fill: #64748b; text-transform: uppercase; letter-spacing: 0.06em; }
+	.an { font-size: 17px; font-weight: 800; fill: #172033; }
+	.val { font-size: 13px; font-weight: 800; }
+	.row { cursor: pointer; outline: none; transition: opacity 0.4s; }
+	.row .hit { fill: transparent; transition: fill 0.2s; }
+	.row:hover .hit, .row:focus-visible .hit { fill: #f1f5f9; }
+	.row.sel .hit { fill: #eef4ff; stroke: #93c5fd; }
+	.row.dim { opacity: 0.35; }
+	.seg { transition: width 0.6s, x 0.6s; }
+	.legend { display: flex; flex-wrap: wrap; gap: 6px 14px; font-size: 0.72rem; color: #475569; margin-top: 4px; }
+	.legend span { display: inline-flex; align-items: center; gap: 3px; }
+	.legend i { width: 10px; height: 10px; border-radius: 2px; display: inline-block; }
+	/* compact so the panel always fits inside the card */
+	.right { background: #fbfcfe; border: 1px solid #e6ebf3; border-radius: 14px; padding: 10px 12px; max-height: 100%; overflow: auto; }
+	.right h3 { margin: 0; font-size: 0.95rem; }
+	.rs { margin: 1px 0 6px; font-size: 0.7rem; color: #64748b; }
+	.strip { margin-bottom: 6px; }
+	.sl { display: flex; justify-content: space-between; gap: 8px; flex-wrap: wrap; font-size: 0.75rem; color: #475569; }
+	.bar { height: 20px; border-radius: 4px; }
+	.nums { font-size: 0.7rem; color: #475569; white-space: nowrap; }
+	.hidden { font-size: 0.75rem; color: #94a3b8; padding: 6px 0; }
+	.amb { margin-top: 6px; padding-top: 6px; font-size: 0.75rem; border-top: 1px dashed #e2e8f0; color: #334155; }
+	@media (max-width: 760px) { .views { grid-template-columns: 1fr; } }
 </style>
