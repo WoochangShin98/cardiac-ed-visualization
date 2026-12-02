@@ -24,8 +24,10 @@
 	];
 	const CARD = ['#0b3d91', '#5b21b6', '#4f8df7', '#bcd4fb'];
 	const NONC = ['#7c2d12', '#9d174d', '#f08a4b', '#fbd5b5'];
-	const PAIN_C = ['#f8fbff', '#eff6ff', '#dbeafe', '#bfdbfe', '#93c5fd', '#60a5fa', '#3b82f6', '#2563eb', '#1d4ed8', '#1e40af', '#172554'];
-	const PAIN_N = ['#fffaf5', '#fff7ed', '#ffedd5', '#fed7aa', '#fdba74', '#fb923c', '#f97316', '#ea580c', '#c2410c', '#9a3412', '#7c2d12'];
+	// pain 0 starts at a visible tint (not white) so a large "no pain" share does not look like empty space
+	const PAIN_C = ['#dfe8f7', '#cfdffa', '#bcd3fb', '#a3c3fa', '#84aff8', '#5f98f5', '#3b82f6', '#2563eb', '#1d4ed8', '#1e40af', '#172554'];
+	const PAIN_N = ['#f5e6da', '#f9d9c0', '#fbc9a3', '#fcb682', '#fb9e5e', '#f9853b', '#f97316', '#ea580c', '#c2410c', '#9a3412', '#7c2d12'];
+	const PAIN_G = ['#e5e7eb', '#d1d5db', '#bfc4cc', '#a8afb9', '#8f98a5', '#77818f', '#606b7a', '#4b5563', '#374151', '#252e3c', '#111827'];
 
 	let selected = $state('2');
 	const focusName = $derived(filters.group === CARDIAC_ALL ? 'Cardiac' : filters.group);
@@ -65,6 +67,21 @@
 			})
 		)
 	);
+	const takeaway = $derived.by(() => {
+		const m = (gi: number, sex: string) => detail.find((x) => x.gr === groups[gi] && x.sex === sex)?.mean ?? null;
+		const cw = m(0, 'Female'), cm = m(0, 'Male'), nw = m(1, 'Female'), nm = m(1, 'Male');
+		const out: string[] = [];
+		if (cw != null && cm != null && nw != null && nm != null) {
+			if (cw > cm && nw > nm) out.push(`Women report more pain than men in both groups.`);
+			else if (cw < cm && nw < nm) out.push(`Men report more pain than women in both groups.`);
+			else out.push(`The gender gap in pain is not the same for both groups.`);
+			const c = (cw + cm) / 2, n = (nw + nm) / 2;
+			out.push(Math.abs(c - n) < 0.3
+				? `${focusName} and non-cardiac patients report about the same pain here.`
+				: `${c > n ? focusName : 'Non-cardiac'} patients report more pain here (avg ${fmt1(Math.max(c, n))} vs ${fmt1(Math.min(c, n))}).`);
+		}
+		return out.join(' ');
+	});
 	const amb = $derived(
 		groups.map((gr) => {
 			const c = storyCell(cube, gr.g, { acuity: selected });
@@ -138,22 +155,26 @@
 
 	<section class="right" aria-live="polite">
 		<header>
-			<h3>Inside acuity {selected}{selected === '1' ? ' (most urgent)' : ''}</h3>
-			<p class="rs">Pain 0–10 · darker = more · ◆ = mean</p>
+			<h3>Pain at acuity {selected}{selected === '1' ? ' · most urgent' : ''}</h3>
+			<p class="rs">Each bar = 100% of that group's visits, split by reported pain.</p>
+			<div class="scale" aria-hidden="true">
+				<span>0 none</span>{#each PAIN_G as c}<i style:background={c}></i>{/each}<span>10 worst</span><span class="mk">◆ avg</span>
+			</div>
 		</header>
 		{#each detail as d}
 			<div class="strip">
 				<div class="sl">
 					<span><b style:color={d.gr.line}>{d.gr.name}</b> · {d.sex === 'Female' ? 'women' : 'men'}</span>
-					{#if d.d}<span class="nums">mean <b>{fmt1(d.mean)}</b> · 7–10 <b>{pct(d.severe ?? 0)}</b></span>{/if}
+					{#if d.d}<span class="nums" title="avg = average pain score (0–10); severe = share reporting 7–10">avg <b>{fmt1(d.mean)}</b> · severe <b>{pct(d.severe ?? 0)}</b></span>{/if}
 				</div>
 				{#if d.d}
 					<svg viewBox="0 0 300 26" preserveAspectRatio="none" class="bar" role="img" aria-label={`${d.gr.name} ${d.sex}: mean pain ${fmt1(d.mean)}`}>
 						{#each d.d as v, k}
 							{@const x0 = d.d.slice(0, k).reduce((s, q) => s + q, 0) * 300}
-							<rect x={x0} y="6" width={Math.max(0, v * 300 - 0.4)} height="16" fill={d.gr.pain[k]}
+							<rect x={x0} y="6" width={Math.max(0, v * 300 - 0.4)} height="18" fill={d.gr.pain[k]}
 								role="presentation" onmousemove={(e) => showTip(e, [`${d.gr.name} · ${d.sex === 'Female' ? 'women' : 'men'} · acuity ${selected}`, `Pain ${k}: ${pct(v)}`, `n ≈ ${fmtInt(d.c?.pain.n)}`])} onmouseleave={hideTip} />
 						{/each}
+						<rect x="0.5" y="6" width="299" height="18" fill="none" stroke="#94a3b8" stroke-width="1" vector-effect="non-scaling-stroke" rx="2" />
 						{#if d.mean != null}
 							{@const mx = meanX(d.d, d.mean) ?? 0}
 							<polygon points={`${mx},1 ${mx + 5},6 ${mx},11 ${mx - 5},6`} fill={d.gr.line} stroke="#fff" stroke-width="1" />
@@ -164,18 +185,16 @@
 				{/if}
 			</div>
 		{/each}
-		<div class="amb">
-			Arrived by ambulance at this acuity:
-			<b style:color={COLORS.focus}>{amb[0] != null ? pct(amb[0]) : '–'}</b> {focusName.toLowerCase()} vs
-			<b style:color={COLORS.baseline}>{amb[1] != null ? pct(amb[1]) : '–'}</b> non-cardiac
-		</div>
+		<p class="take"><b>What this shows:</b> {takeaway}
+			By ambulance: <b style:color={COLORS.focus}>{amb[0] != null ? pct(amb[0]) : '–'}</b> {focusName.toLowerCase()} vs
+			<b style:color={COLORS.baseline}>{amb[1] != null ? pct(amb[1]) : '–'}</b> non-cardiac.</p>
 	</section>
 </div>
 
 <style>
 	.title { font-size: 1.1rem; font-weight: 700; }
 	.sub { font-size: 0.8rem; color: #64748b; margin-top: 4px; line-height: 1.45; }
-	.views { display: grid; grid-template-columns: minmax(0, 1.55fr) minmax(220px, 1fr); grid-template-rows: minmax(0, 1fr); gap: 16px; margin-top: 10px; flex: 1 1 auto; min-height: 0; align-items: stretch; }
+	.views { display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(240px, 1fr); grid-template-rows: minmax(0, 1fr); gap: 16px; margin-top: 10px; flex: 1 1 auto; min-height: 0; align-items: stretch; }
 	.left { display: flex; flex-direction: column; min-height: 0; }
 	.svgwrap { flex: 1 1 auto; min-height: 0; overflow: hidden; }
 	svg { display: block; }
@@ -196,13 +215,25 @@
 	/* compact so the panel always fits inside the card */
 	.right { background: #fbfcfe; border: 1px solid #e6ebf3; border-radius: 14px; padding: 10px 12px; max-height: 100%; overflow: auto;
 		display: flex; flex-direction: column; justify-content: space-evenly; }
-	.right h3 { margin: 0; font-size: 0.95rem; }
+	.right h3 { margin: 0; font-size: 0.92rem; }
 	.rs { margin: 1px 0 6px; font-size: 0.7rem; color: #64748b; }
-	.strip { margin-bottom: 6px; }
+	.strip { margin-bottom: 3px; }
 	.sl { display: flex; justify-content: space-between; gap: 8px; flex-wrap: wrap; font-size: 0.75rem; color: #475569; }
-	.bar { height: clamp(18px, 3.2vh, 34px); border-radius: 4px; }
+	.bar { height: clamp(16px, 2.8vh, 32px); border-radius: 4px; }
 	.nums { font-size: 0.7rem; color: #475569; white-space: nowrap; }
 	.hidden { font-size: 0.75rem; color: #94a3b8; padding: 6px 0; }
 	.amb { margin-top: 6px; padding-top: 6px; font-size: 0.75rem; border-top: 1px dashed #e2e8f0; color: #334155; }
 	@media (max-width: 760px) { .views { grid-template-columns: 1fr; } }
+	.scale { display: flex; align-items: center; gap: 2px; margin: 2px 0 4px; font-size: 0.68rem; color: #64748b; flex-wrap: wrap; }
+	.scale span { margin: 0 4px; }
+	.scale i { width: 9px; height: 9px; display: inline-block; }
+	/* short screens: drop the one-line explanation and tighten the summary so everything fits */
+	@media (max-height: 760px) {
+		.rs { display: none; }
+		.scale span { margin: 0 2px; }
+		.take { padding: 5px 8px; font-size: 0.7rem; }
+		.sl { font-size: 0.7rem; }
+	}
+	.scale .mk { color: #334155; }
+	.take { margin: 4px 0 0; padding: 7px 9px; border-radius: 8px; background: #fffbea; font-size: 0.76rem; line-height: 1.4; color: #334155; }
 </style>
