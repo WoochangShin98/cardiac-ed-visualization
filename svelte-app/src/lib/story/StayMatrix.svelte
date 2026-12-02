@@ -32,9 +32,9 @@
 
 	// color scales
 	const LO = 2, HI = 8;
-	// colorblind-safe sequential scale (viridis): light yellow = short stay, dark purple = long stay.
-	// Viridis keeps a steady lightness ramp, so it also reads correctly in grayscale.
-	const seq = ['#fde725', '#5ec962', '#21918c', '#3b528b', '#440154'];
+	// single-hue green scale (colorblind-safe: only lightness changes): light = short stay, dark green = long stay.
+	// Lightness rises steadily, so it also reads correctly in grayscale.
+	const seq = ['#f7fcf5', '#c7e9c0', '#74c476', '#238b45', '#00441b'];
 	function lerp(a: string, b: string, t: number) {
 		const p = (s: string) => [1, 3, 5].map((i) => parseInt(s.slice(i, i + 2), 16));
 		const [x, y] = [p(a), p(b)];
@@ -47,7 +47,7 @@
 		return lerp(seq[i], seq[i + 1], t - i);
 	};
 	// pick white or dark text for a value printed on a colored cell
-	const stayDark = (v: number | null) => v != null && (v - LO) / (HI - LO) > 0.45;
+	const stayDark = (v: number | null) => v != null && (v - LO) / (HI - LO) > 0.55;
 	const gapDark = (d: number | null) => d != null && Math.abs(d) / 1.2 > 0.6;
 	const gapColor = (d: number | null) => {
 		if (d == null) return null;
