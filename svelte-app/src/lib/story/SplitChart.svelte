@@ -10,7 +10,7 @@
 	import { storyCell, reduceMotion } from './story.ts';
 	import { showTip, hideTip } from '#lib/tooltip.svelte.ts';
 
-	let { cube, step }: { cube: Cube; step: number } = $props();
+	let { cube, step, selectedWindow = $bindable<[number, number] | null>(null) }: { cube: Cube; step: number; selectedWindow?: [number, number] | null } = $props();
 
 	let w = $state(700);
 	let h = $state(420);
@@ -73,6 +73,37 @@
 
 	const x = (v: number) => m.left + (Math.min(v, maxX) / maxX) * iw;
 	const ticks = $derived(Array.from({ length: maxX / 4 + 1 }, (_, i) => i * 4));
+
+	let brushing = $state(false);
+	let brushStart = $state(0);
+	let brushEnd = $state(0);
+	const plotHours = (event: PointerEvent) => {
+		const svg = event.currentTarget as SVGSVGElement;
+		const rect = svg.getBoundingClientRect();
+		const localX = ((event.clientX - rect.left) / Math.max(1, rect.width)) * w;
+		return Math.max(0, Math.min(maxX, ((localX - m.left) / iw) * maxX));
+	};
+	const startBrush = (event: PointerEvent) => {
+		brushing = true;
+		brushStart = plotHours(event);
+		brushEnd = brushStart;
+		(event.currentTarget as SVGSVGElement).setPointerCapture(event.pointerId);
+	};
+	const moveBrush = (event: PointerEvent) => {
+		if (brushing) brushEnd = plotHours(event);
+	};
+	const endBrush = (event: PointerEvent) => {
+		if (!brushing) return;
+		brushEnd = plotHours(event);
+		const lo = Math.min(brushStart, brushEnd);
+		const hi = Math.max(brushStart, brushEnd);
+		selectedWindow = hi - lo >= 0.25 ? [lo, hi] : null;
+		brushing = false;
+	};
+	const clearWindow = () => (selectedWindow = null);
+	const activeWindow = $derived(
+		brushing ? [Math.min(brushStart, brushEnd), Math.max(brushStart, brushEnd)] : selectedWindow
+	);
 </script>
 
 <div class="title">Length of stay by triage acuity</div>
@@ -82,14 +113,20 @@
 	{/each}
 	<span class="key"><i style:background={COLORS.focus}></i>{filters.group}</span>
 	<span class="key"><i style:background={COLORS.baseline}></i>Non-cardiac</span>
+	<span class="hint">Drag across the plot to select a stay window</span>
+	{#if selectedWindow}<button class="clear" onclick={clearWindow}>Clear window</button>{/if}
 </div>
 
 <div class="wrap" bind:clientWidth={w} bind:clientHeight={h}>
-	<svg width={w} height={h} role="img" aria-label="Length of stay box plots by acuity">
+	<svg width={w} height={h} role="img" aria-label="Length of stay box plots by acuity; drag to select a stay-time window"
+		onpointerdown={startBrush} onpointermove={moveBrush} onpointerup={endBrush} onpointercancel={endBrush}>
 		{#each ticks as t}
 			<line x1={x(t)} x2={x(t)} y1={m.top} y2={m.top + ih} stroke={COLORS.grid} />
 			<text x={x(t)} y={m.top + ih + 18} class="tick" text-anchor="middle">{t}{t === maxX ? '+' : ''}</text>
 		{/each}
+		{#if activeWindow}
+			<rect class="selection" x={x(activeWindow[0])} y={m.top} width={Math.max(1, x(activeWindow[1]) - x(activeWindow[0]))} height={ih} rx="5" />
+		{/if}
 		<text x={m.left + iw / 2} y={h - 6} class="axis" text-anchor="middle">Hours in the ED · box = middle 50%, tick = median, line = 10th–90th pct</text>
 
 		{#each geo.current as g0, i}
@@ -126,8 +163,10 @@
 	.chip.on { background: #172b4d; color: #fff; border-color: #172b4d; }
 	.key { display: inline-flex; align-items: center; gap: 5px; font-weight: 600; color: #334155; margin-left: 6px; }
 	.key i { width: 10px; height: 10px; border-radius: 2px; display: inline-block; }
+	.clear { border: 1px solid #cbd5e1; border-radius: 999px; padding: 3px 10px; background: #fff; color: #2563eb; font: inherit; font-weight: 700; cursor: pointer; }
 	.wrap { flex: 1 1 auto; min-height: 0; }
 	svg { display: block; }
+	.selection { fill: #2563eb; fill-opacity: 0.1; stroke: #2563eb; stroke-dasharray: 5 4; pointer-events: none; }
 	.tick { font-size: 11px; fill: #64748b; }
 	.axis { font-size: 11.5px; font-weight: 600; fill: #475569; }
 	.lbl { font-size: 13px; font-weight: 700; fill: #172033; }

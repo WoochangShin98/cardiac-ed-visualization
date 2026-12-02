@@ -15,35 +15,71 @@
 	import { showTip, hideTip } from '#lib/tooltip.svelte.ts';
 	import { reduceMotion, COND_COLORS } from './story.ts';
 
-	let { cube, step }: { cube: Cube; step: number } = $props();
+	let { cube, step, stayWindow = null }: { cube: Cube; step: number; stayWindow?: [number, number] | null } = $props();
 
 	const conds = $derived(cube.meta.dim_values.group.filter((g) => ![ALL, NON_CARDIAC, CARDIAC_ALL].includes(g)));
 
 	// this view always shows both genders, so it ignores the gender switch on purpose
-	const cell = (g: string, gender: string) => getCell(cube, { ...DEFAULT_FILTERS, group: g, gender });
+	const cell = (g: string, gender: string, dispo = ALL) => getCell(cube, { ...DEFAULT_FILTERS, group: g, gender, dispo });
 	const adm = (c: Cell | null) => {
 		const d = c?.dispo.map(nz) ?? [];
 		const t = d.reduce((a, b) => a + b, 0);
 		return t ? d[0] / t : null;
 	};
 	const pt = (c: Cell | null) => ({ x: c?.los.median ?? null, y: adm(c), n: c?.n ?? 0 });
+	const windowPoint = (g: string, gender: string) => {
+		const all = cell(g, gender);
+		if (!stayWindow) return pt(all);
+
+		const admitted = cell(g, gender, 'Admitted');
+		const segments = (hist: (number | null)[]) => {
+			const values: { lo: number; hi: number; n: number }[] = [];
+			for (const [i, label] of cube.meta.los_bins.entries()) {
+				const [lo, rawHi] = label.endsWith('+') ? [24, stayWindow[1]] : label.split('-').map(Number);
+				const hi = rawHi as number;
+				const overlap = Math.max(0, Math.min(hi, stayWindow[1]) - Math.max(lo, stayWindow[0]));
+				const width = Math.max(1, hi - lo);
+				if (overlap > 0) values.push({ lo: Math.max(lo, stayWindow[0]), hi: Math.min(hi, stayWindow[1]), n: (hist[i] ?? 0) * (overlap / width) });
+			}
+			return values;
+		};
+		const total = segments(all?.los.hist ?? []);
+		const admittedTotal = segments(admitted?.los.hist ?? []).reduce((sum, segment) => sum + segment.n, 0);
+		const n = total.reduce((sum, segment) => sum + segment.n, 0);
+		if (!n) return { x: null, y: null, n: 0 };
+		let remaining = n / 2;
+		let median = total[total.length - 1].hi;
+		for (const segment of total) {
+			if (remaining <= segment.n) {
+				median = segment.lo + (segment.hi - segment.lo) * (remaining / Math.max(segment.n, 1));
+				break;
+			}
+			remaining -= segment.n;
+		}
+		return { x: median, y: admittedTotal / n, n };
+	};
 
 	const rows = $derived(
-		conds.map((g) => ({ g, all: pt(cell(g, ALL)), f: pt(cell(g, 'Female')), m: pt(cell(g, 'Male')) }))
+		conds.map((g) => ({ g, all: windowPoint(g, ALL), f: windowPoint(g, 'Female'), m: windowPoint(g, 'Male') }))
 	);
-	const base = $derived(pt(cell(NON_CARDIAC, ALL)));
-	const card = $derived(pt(cell(CARDIAC_ALL, ALL)));
+	const base = $derived(windowPoint(NON_CARDIAC, ALL));
+	const card = $derived(windowPoint(CARDIAC_ALL, ALL));
 
 	let w = $state(700);
 	let h = $state(460);
 	const m = { top: 24, right: 24, bottom: 50, left: 64 };
 	const iw = $derived(Math.max(100, w - m.left - m.right));
 	const ih = $derived(Math.max(100, h - m.top - m.bottom));
-	const X = [3, 8]; // hours
+	const X = $derived(stayWindow ? [stayWindow[0], Math.max(stayWindow[0] + 1, stayWindow[1])] : [3, 8]);
 	const sx = (v: number) => m.left + ((Math.max(X[0], Math.min(X[1], v)) - X[0]) / (X[1] - X[0])) * iw;
 	const sy = (v: number) => m.top + (1 - v) * ih;
 	const maxN = $derived(Math.max(...rows.map((r) => r.all.n), 1));
 	const rad = (n: number, k = 1) => Math.max(7, Math.sqrt(n / maxN) * 38 * k);
+	const xTicks = $derived.by(() => {
+		if (!stayWindow) return [3, 4, 5, 6, 7, 8];
+		const ticks = Array.from({ length: Math.max(0, Math.floor(stayWindow[1]) - Math.ceil(stayWindow[0]) + 1) }, (_, i) => Math.ceil(stayWindow[0]) + i);
+		return ticks.length >= 2 ? ticks : [stayWindow[0], stayWindow[1]];
+	});
 
 	// tweened layout in data units: for each condition [womanX, womanY, manX, manY, size factor]
 	const target = $derived(
@@ -62,7 +98,8 @@
 
 <div class="title">Every heart condition on one map</div>
 <div class="sub">
-	<span>x = median stay · y = admitted · size = visits</span>
+	<span>{stayWindow ? 'x = median stay in window · y = admitted in window · size = visits in window' : 'x = median stay · y = admitted · size = visits'}</span>
+	{#if stayWindow}<span class="selection-label">Showing median stays from {fmt1(stayWindow[0])}–{fmt1(stayWindow[1])} h</span>{/if}
 	{#if step >= 1}<span class="key"><svg width="12" height="12"><circle cx="6" cy="6" r="5" fill="#475569" /></svg>Women</span>
 		<span class="key"><svg width="12" height="12"><path d={diamond(6, 6, 5.5)} fill="#475569" /></svg>Men</span>{/if}
 	<span class="hint">Click a bubble to follow that condition</span>
@@ -86,11 +123,11 @@
 			<line x1={m.left} x2={m.left + iw} y1={sy(t)} y2={sy(t)} stroke="#eef2f7" />
 			<text x={m.left - 8} y={sy(t) + 4} text-anchor="end" class="tick">{t * 100}%</text>
 		{/each}
-		{#each [3, 4, 5, 6, 7, 8] as t}
+		{#each xTicks as t}
 			<text x={sx(t)} y={m.top + ih + 18} text-anchor="middle" class="tick">{t} h</text>
 		{/each}
-		<text x={m.left + iw / 2} y={h - 6} text-anchor="middle" class="axis">Median time in the ED →</text>
-		<text transform={`translate(14 ${m.top + ih / 2}) rotate(-90)`} text-anchor="middle" class="axis">Admitted to hospital →</text>
+		<text x={m.left + iw / 2} y={h - 6} text-anchor="middle" class="axis">{stayWindow ? 'Median time in selected window →' : 'Median time in the ED →'}</text>
+		<text transform={`translate(14 ${m.top + ih / 2}) rotate(-90)`} text-anchor="middle" class="axis">{stayWindow ? 'Admitted among selected stays →' : 'Admitted to hospital →'}</text>
 
 		<!-- reference points -->
 		{#each [{ p: base, c: '#e87945', l: 'Non-cardiac' }, { p: card, c: '#2563eb', l: 'All cardiac' }] as ref}
@@ -106,15 +143,15 @@
 		{#each rows as r, i}
 			{@const v = tw.current[i]}
 			{@const col = COND_COLORS[r.g] ?? '#64748b'}
+			{@const matches = !stayWindow || r.all.n > 0}
 			{#if v && r.all.x != null}
 				{@const fx = sx(v[0])} {@const fy = sy(v[1])} {@const mx = sx(v[2])} {@const my = sy(v[3])}
-				<g class="cond" class:sel={filters.group === r.g} role="button" tabindex="0"
+				<g class="cond" class:sel={filters.group === r.g} class:dim={stayWindow && !matches} role="button" tabindex="0"
 					aria-label={`${r.g}: follow this condition`}
 					onclick={() => (filters.group = filters.group === r.g ? CARDIAC_ALL : r.g)}
 					onkeydown={(e) => e.key === 'Enter' && (filters.group = filters.group === r.g ? CARDIAC_ALL : r.g)}
 					onmousemove={(e) => showTip(e, step >= 1
-						? [r.g, `Women: ${fmt1(r.f.x)} h · ${pct(r.f.y ?? 0)} admitted`, `Men: ${fmt1(r.m.x)} h · ${pct(r.m.y ?? 0)} admitted`,
-							r.f.y != null && r.m.y != null ? `Gap (men − women): ${fmt1((r.m.y - r.f.y) * 100)} pts admitted` : '']
+						? [r.g, `Women: ${fmt1(r.f.x)} h · ${pct(r.f.y ?? 0)} admitted · n = ${fmtInt(r.f.n)}`, `Men: ${fmt1(r.m.x)} h · ${pct(r.m.y ?? 0)} admitted · n = ${fmtInt(r.m.n)}`]
 						: [r.g, `Median stay ${fmt1(r.all.x)} h`, `Admitted ${pct(r.all.y ?? 0)}`, `n ≈ ${fmtInt(r.all.n)}`])}
 					onmouseleave={hideTip}>
 					<line x1={fx} y1={fy} x2={mx} y2={my} stroke={col} stroke-width="3" opacity={step >= 1 ? 0.6 : 0} />
@@ -132,6 +169,7 @@
 <style>
 	.title { font-size: 1.1rem; font-weight: 700; }
 	.sub { font-size: 0.8rem; color: #64748b; margin-top: 4px; display: flex; gap: 14px; flex-wrap: wrap; align-items: center; }
+	.selection-label { color: #2563eb; font-weight: 700; }
 	.key { display: inline-flex; align-items: center; gap: 4px; font-weight: 700; color: #334155; }
 	.hint { color: #2563eb; font-weight: 600; }
 	.wrap { flex: 1 1 auto; min-height: 0; }
@@ -142,6 +180,7 @@
 	.ref { font-size: 12px; font-weight: 800; }
 	.lbl { font-size: 13px; font-weight: 800; paint-order: stroke; stroke: #fff; stroke-width: 4px; pointer-events: none; }
 	.cond { cursor: pointer; outline: none; }
+	.cond.dim { opacity: 0.16; }
 	.cond:hover circle, .cond:hover path, .cond.sel circle, .cond.sel path { fill-opacity: 1; stroke: #172033; }
 	.fade { transition: opacity 0.6s; }
 	line { transition: opacity 0.6s; }

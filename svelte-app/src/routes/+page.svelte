@@ -29,6 +29,7 @@
 
 	let cube = $state<Cube | null>(null);
 	let error = $state('');
+	let dispositionStayWindow = $state<[number, number] | null>(null);
 
 	onMount(async () => {
 		try {
@@ -111,8 +112,6 @@
 			total: cb.meta.total_encounters,
 			// hero numbers are always for everyone (not affected by the gender switch)
 			cardiac: storyCell(cb, CARDIAC_ALL, { gender: ALL })?.n ?? 0,
-			losC: storyCell(cb, CARDIAC_ALL, { gender: ALL })?.los.median ?? 0,
-			losNAll: storyCell(cb, NON_CARDIAC, { gender: ALL })?.los.median ?? 0
 		};
 	});
 
@@ -151,7 +150,7 @@
 				: `Only patients <b>discharged home</b>: longer in <b>${N.kHome.k} of ${N.kHome.n}</b> levels.`) : ''
 	);
 	const painText = $derived(
-		N ? `Looking only at <b>severe pain (7–10)</b>: <b class="c">${pct(N.sevF)}</b> of ${G} visits versus <b class="n">${pct(N.sevB)}</b> of non-cardiac visits${N.sevF < N.sevB ? ' — heart problems do not always hurt the most' : ''}. Hover any bar for its sample size.` : ''
+		N ? `Interestingly, more urgent conditions reported less pain than less urgent conditions.` : ''
 	);
 	const chestLink = $derived(
 		N && N.losHi?.g === N.admLo?.g
@@ -172,52 +171,36 @@
 {:else if !cube || !N}
 	<p class="status">Loading…</p>
 {:else}
-	<Hero total={N.total} cardiac={N.cardiac} losC={N.losC} losN={N.losNAll} />
+		<Hero total={N.total} cardiac={N.cardiac} />
 
 	<div id="story" class="story">
 		<JourneyStepper stages={[
-			{ id: 'stage-arrival', label: 'Arrival' },
 			{ id: 'stage-triage', label: 'Triage' },
 			{ id: 'stage-stay', label: 'ED stay' },
 			{ id: 'stage-dispo', label: 'Disposition' },
 			{ id: 'explore', label: 'Explore' }
 		]} />
 
-		<!-- ================= Stage 1 · Arrival ================= -->
-		<div id="stage-arrival">
-			<PatientScene stage={0} kicker="Stage 1 · Arrival" title="You arrive at the emergency department"
-				narration="You feel a tight pain in your chest and head to the ED. Even how you get here says something."
-				terms={[
-					{ t: 'Cardiac (our definition)', d: 'A visit with at least one heart-related ED diagnosis, grouped into 5 conditions: MI, heart failure, arrhythmia, other cardiovascular, chest pain.' },
-					{ t: 'Arrival transport', d: 'How the patient got to the ED: ambulance, helicopter, walk-in, or other.' },
-					{ t: 'Vital signs', d: 'Heart rate, blood pressure, oxygen level, breathing rate and temperature, measured when the patient arrives.' }
-				]} />
-			<StoryScene num="1" kicker="Arrival" title="Who comes in, and how?"
-				steps={[
-					`<b class="c">${pct(N.ambF)}</b> of ${G} patients arrive by ambulance, compared with <b class="n">${pct(N.ambB)}</b> of everyone else.`,
-					`At triage, though, their vital signs look much like everyone else’s: systolic blood pressure <b class="c">${fmt1(N.sbpF)}</b> vs <b class="n">${fmt1(N.sbpB)}</b> mmHg, heart rate <b class="c">${fmt1(N.hrF)}</b> vs <b class="n">${fmt1(N.hrB)}</b>. Hover a panel for exact values.`
-				]}>
-				{#snippet graphic(step)}<StageCharts cube={cube!} {step} kind="arrival" />{/snippet}
-			</StoryScene>
-		</div>
+		<section class="journey-intro" aria-labelledby="journey-intro-title">
+			<div class="kicker">The ED journey</div>
+			<h2 id="journey-intro-title">Follow the patient through three stages</h2>
+			<p>We follow one patient from triage through the ED stay to the final disposition, comparing the experience of cardiac and non-cardiac patients along the way.</p>
+		</section>
 
-		<!-- ================= Stage 2 · Triage ================= -->
+		<!-- ================= Stage 1 · Triage ================= -->
 		<div id="stage-triage">
-			<PatientScene stage={1} kicker="Stage 2 · Triage" title="A nurse decides how urgent you are"
-				narration="A triage nurse checks your vital signs and asks: on a scale of 0 to 10, how bad is the pain?"
-				recap={`${pct(N.ambF)} of ${G} patients arrived by ambulance, yet their vital signs look similar to others’.`}
+				<PatientScene stage={0} kicker="Stage 1 · Triage" title="Triage nurse determines urgency of patient condition"
 				terms={[
 					{ t: 'Triage', d: 'The first check by a nurse, who decides how quickly the patient needs care.' },
 					{ t: 'Acuity (ESI 1–5)', d: '1 = needs care immediately, 5 = least urgent. A lower number means more urgent.' },
 					{ t: 'Pain score', d: 'Pain reported by the patient, from 0 (none) to 10 (worst imaginable).' }
 				]} />
-			<StoryScene num="2" kicker="Triage" title="More urgent, but less pain"
+			<StoryScene num="1" kicker="Triage" title="More urgent, but less pain"
 				steps={[
-					`Triage assigns every visit an acuity from <b>1 (most urgent)</b> to <b>5</b>.`,
-					`<b class="c">${pct(N.acu12F)}</b> of ${G} visits are triaged as acuity 1–2, versus <b class="n">${pct(N.acu12B)}</b> of other visits.`,
-					`In FP1 we compared <b>average</b> pain: ${G} visits report <b class="c">${fmt1(N.meanF)}</b> / 10 and non-cardiac visits <b class="n">${fmt1(N.meanB)}</b> / 10.`,
-					`But an average of 4 could mean everyone at 4 — or half at 0 and half at 8. Each bar now shows <b>100% of visits</b>, split into pain levels 0–10. Darker means more pain.`,
-					painText
+					`Cardiac visits are much more likely to have high acuity (1–2) than non-cardiac visits: <b class="c">${pct(N.acu12F)}</b> to <b class="n">${pct(N.acu12B)}</b>.`,
+					`Across gender, cardiac patients were much more likely than non-cardiac patients to have a high-acuity visit (explore by toggling gender in the upper right).`,
+					painText,
+					`Women were more likely than men to report higher pain scores for the same acuity conditions.`
 				]}>
 				{#snippet graphic(step)}
 					{#if step <= 1}<StageCharts cube={cube!} {step} kind="acuity" />{:else}<MorphChart cube={cube!} step={step - 2} />{/if}
@@ -225,94 +208,110 @@
 			</StoryScene>
 		</div>
 
-		<!-- ================= Stage 3 · ED stay ================= -->
+		<!-- ================= Stage 2 · ED stay ================= -->
 		<div id="stage-stay">
-			<PatientScene stage={2} kicker="Stage 3 · ED stay" title="Then you wait: tests, results, a decision"
-				narration="You are moved to an ED bed. Blood tests, an ECG, maybe a repeat test hours later…"
-				recap={`<b class="c">${pct(N.acu12F)}</b> of ${G} visits are triaged acuity 1–2 (vs ${pct(N.acu12B)}), yet fewer report severe pain.`}
+			<PatientScene stage={1} kicker="Stage 2 · ED stay" title="The patient waits"
 				terms={[
-					{ t: 'ED stay (length of stay)', d: 'Total time from arriving at the ED to leaving it: waiting, tests, treatment, and waiting for a hospital bed. Not just time with a doctor.' },
-					{ t: 'Median', d: 'The middle value: half of visits are shorter, half are longer. Less affected by a few very long stays than the average.' },
-					{ t: 'Box plot', d: 'The box holds the middle 50% of visits; the thick tick is the median; the line spans the 10th to 90th percentile.' }
+					{ t: 'ED stay (length of stay)', d: 'Total time from arriving at the ED to leaving it: waiting, tests, treatment, and waiting for a hospital bed. Not just time with a doctor.' }
 				]} />
-			<RaceScene cube={cube!} />
-			<StoryScene num="3" kicker="ED stay" title="Cardiac patients stay longer"
-				steps={[
-					`Most emergency visits are short. For <b class="n">non-cardiac</b> patients the median stay is <b class="n">${fmt1(N.losB)} hours</b>.`,
-					`<b class="c">${Gc}</b> visits are shifted to the right: a median of <b class="c">${fmt1(N.losF)} hours</b> — about <b>${fmt1(N.gap)} hours longer</b>.`,
-					`The difference is clearest in the long tail: <b class="c">${pct(N.tailF)}</b> of ${G} visits last 12 hours or more, versus <b class="n">${pct(N.tailB)}</b> of non-cardiac visits.`
-				]}>
-				{#snippet graphic(step)}<GapChart cube={cube!} {step} />{/snippet}
-			</StoryScene>
-			<StoryScene num="3" kicker="ED stay" title="Is it just because they are more urgent?"
-				steps={[
-					`Maybe ${G} patients are simply more urgent, and urgent patients take longer. If so, the gap should disappear when we compare patients triaged at the <b>same acuity</b>.`,
-					`Split by triage acuity, the ${G} median is longer in <b>${N.kAll.k} of ${N.kAll.n}</b> acuity levels — ${verdict(N.kAll)}.`
-				]}>
-				{#snippet graphic(step)}<SplitChart cube={cube!} {step} />{/snippet}
-			</StoryScene>
-			<StoryScene num="3" kicker="ED stay" title="Condition, urgency and gender in one view"
+			<StoryScene num="2" kicker="ED stay" title="Condition, acuity, and gender's effects on stay length"
 				steps={[
 					`Instead of one bar chart per question, this matrix holds <b>four things at once</b>: heart condition (rows), triage acuity (columns), gender (the two halves of each cell) and median stay (color).`,
-					`Now the color shows the <b>gap between women and men</b>. Purple means women stay longer; teal means men do. Read across a row to see whether the gap holds at every urgency level.`
+					`Now the color shows the <b>gap between women and men</b>. Purple means women stay longer; teal means men do. Read across a row to see whether the gap holds at every urgency level.`,
+					`<b>Findings</b><br>Women cardiac patients stay longer in 4 of 4 acuity levels.`,
+					`Hospital admissions are likely to be completed in 4–15 hours, while people discharged home have more variable stay time.`
 				]}>
 				{#snippet graphic(step)}<StayMatrix cube={cube!} {step} />{/snippet}
 			</StoryScene>
 		</div>
 
-		<!-- ================= Stage 4 · Disposition ================= -->
+		<!-- ================= Stage 3 · Disposition ================= -->
 		<div id="stage-dispo">
-			<PatientScene stage={3} kicker="Stage 4 · Disposition" title="Admitted upstairs, or sent home?"
-				narration="Finally, the doctor comes back with a decision."
-				recap={`${Gc} visits last a median <b class="c">${fmt1(N.losF)} h</b> vs ${fmt1(N.losB)} h, even at the same acuity.`}
+			<PatientScene stage={2} kicker="Stage 3 · Disposition" title="Admitted upstairs, or sent home?"
 				admitted={pct(N.admF)} home={pct(N.homeF)}
 				terms={[
 					{ t: 'Disposition', d: 'Where the patient goes after the ED: admitted, sent home, or other.' },
 					{ t: 'Admitted', d: 'Moved from the ED into a hospital bed for further care.' },
 					{ t: 'Other', d: 'Everything else, e.g. transferred to another hospital or left before treatment was finished.' }
 				]} />
-			<StoryScene num="4" kicker="Disposition" title="Who spends the extra time?"
-				steps={[admText, homeText]}>
-				{#snippet graphic(step)}<SplitChart cube={cube!} step={step + 2} />{/snippet}
-			</StoryScene>
-			<StoryScene num="4" kicker="Disposition" title="Not all cardiac patients are alike"
+			<StoryScene num="3" kicker="Disposition" title="Who spends the extra time?"
 				steps={[
-					`So far we have treated "cardiac" as one group.`,
-					`It is not. Split into five diagnosis groups, median stays range from <b>${fmt1(N.losLo?.c?.los.median)} h</b> (${N.losLo?.g}) to <b>${fmt1(N.losHi?.c?.los.median)} h</b> (${N.losHi?.g}).`,
-					`Admission rates differ even more: from <b>${pct(admit(N.admLo?.c ?? null))}</b> (${N.admLo?.g}) to <b>${pct(admit(N.admHi?.c ?? null))}</b> (${N.admHi?.g}).${chestLink}`,
-					`<b>Your turn:</b> click a condition. Every chart and the explorer below will retell the journey for that group — scroll up to replay it.`
-				]}>
-				{#snippet graphic(step)}<ExplodeChart cube={cube!} {step} />{/snippet}
-			</StoryScene>
-			<StoryScene num="4" kicker="Disposition" title="Every condition on one map"
-				steps={[
+					admText,
+					homeText,
 					`Here every heart condition is one bubble: <b>further right</b> = longer ED stay, <b>higher</b> = more often admitted, <b>bigger</b> = more visits.`,
 					`Each bubble now splits into <b>women (circle)</b> and <b>men (diamond)</b>, joined by a line. A long line means a big gender gap; hover for both values.`,
-					`Against the non-cardiac baseline, chest pain sits alone in the <b>longer stay, fewer admitted</b> corner, while MI and heart failure are admitted quickly. Click a bubble to follow that condition.`
+					`Against the non-cardiac baseline, chest pain sits alone in the <b>longer stay, fewer admitted</b> corner, while MI and heart failure are admitted quickly. Click a bubble to follow that condition.`,
+					`<b>Findings</b><ul><li>Men were more likely than women to be admitted to the hospital when presenting with an MI (87% vs 72%).</li><li>Chest pain stays the longest in the ED, but only 26% are admitted to the hospital.</li></ul>`
 				]}>
-				{#snippet graphic(step)}<ConditionMap cube={cube!} {step} />{/snippet}
+				{#snippet graphic(step)}
+					<div class="coordinated-views">
+						<div class="coordinated-panel">
+							<SplitChart cube={cube!} step={step < 2 ? step + 2 : 3} bind:selectedWindow={dispositionStayWindow} />
+						</div>
+						<div class="coordinated-panel">
+							<ConditionMap cube={cube!} step={Math.max(0, step - 2)} stayWindow={dispositionStayWindow} />
+						</div>
+					</div>
+				{/snippet}
 			</StoryScene>
-			<WaffleScene cube={cube!} />
-			<StoryScene num="4" kicker="Disposition" title="More diagnoses to sort out"
+		</div>
+
+		<!-- ================= Appendix · Arrival ================= -->
+		<section id="appendix-arrival" class="appendix">
+			<header class="appendix-head">
+				<div class="kicker">Appendix</div>
+				<h2>Arrival</h2>
+				<p>The arrival context and triage vital signs that begin the patient’s ED journey.</p>
+			</header>
+			<PatientScene arrival kicker="Appendix · Arrival" title="Patient arrival at the Emergency Department"
+				terms={[
+					{ t: 'Cardiac (our definition)', d: 'A visit with at least one heart-related ED diagnosis, grouped into 5 conditions: MI, heart failure, arrhythmia, other cardiovascular, chest pain.' },
+					{ t: 'Arrival transport', d: 'How the patient got to the ED: ambulance, helicopter, walk-in, or other.' },
+					{ t: 'Vital signs', d: 'Heart rate, blood pressure, oxygen level, breathing rate and temperature, measured when the patient arrives.' }
+				]} />
+			<StoryScene num="A1" kicker="Appendix · Arrival" title="Who comes in, and how?"
+				steps={[
+					`<b class="c">${pct(N.ambF)}</b> of ${G} patients arrive by ambulance, compared with <b class="n">${pct(N.ambB)}</b> of everyone else.`,
+					`At triage, though, their vital signs look much like everyone else’s: systolic blood pressure <b class="c">${fmt1(N.sbpF)}</b> vs <b class="n">${fmt1(N.sbpB)}</b> mmHg, heart rate <b class="c">${fmt1(N.hrF)}</b> vs <b class="n">${fmt1(N.hrB)}</b>. Hover a panel for exact values.`
+				]}>
+				{#snippet graphic(step)}<StageCharts cube={cube!} {step} kind="arrival" />{/snippet}
+			</StoryScene>
+			<RaceScene cube={cube!} />
+			<StoryScene num="A2" kicker="Appendix · ED stay" title="Is it just because they are more urgent?"
+				steps={[
+					`Maybe ${G} patients are simply more urgent, and urgent patients take longer. If so, the gap should disappear when we compare patients triaged at the <b>same acuity</b>.`,
+					`Split by triage acuity, the ${G} median is longer in <b>${N.kAll.k} of ${N.kAll.n}</b> acuity levels — ${verdict(N.kAll)}.`
+				]}>
+				{#snippet graphic(step)}<SplitChart cube={cube!} {step} />{/snippet}
+			</StoryScene>
+			<FlowScene cube={cube!} />
+			<StoryScene num="A3" kicker="Appendix · Disposition" title="More diagnoses to sort out"
 				steps={[
 					`<b class="c">${pct(N.dx3F)}</b> of ${G} visits record 3 or more diagnoses, versus <b class="n">${pct(N.dx3B)}</b> of other visits.`,
 					`Among patients <b>sent home</b>, <b class="c">${pct(N.dx3HomeF)}</b> of ${G} visits have 3+ diagnoses vs <b class="n">${pct(N.dx3HomeB)}</b>. More to rule out may mean a longer work-up before discharge — an interpretation we still need to test.`
 				]}>
 				{#snippet graphic(step)}<StageCharts cube={cube!} {step} kind="dx" />{/snippet}
 			</StoryScene>
-		</div>
-
-		<!-- ================= Summary · the whole journey ================= -->
-		<FlowScene cube={cube!} />
+			<StoryScene num="A4" kicker="Appendix · Disposition" title="Not all cardiac patients are alike"
+				steps={[
+					`So far we have treated "cardiac" as one group.`,
+					`It is not. Split into five diagnosis groups, median stays range from <b>${fmt1(N.losLo?.c?.los.median)} h</b> (${N.losLo?.g}) to <b>${fmt1(N.losHi?.c?.los.median)} h</b> (${N.losHi?.g}).`,
+					`Admission rates differ even more: from <b>${pct(admit(N.admLo?.c ?? null))}</b> (${N.admLo?.g}) to <b>${pct(admit(N.admHi?.c ?? null))}</b> (${N.admHi?.g}).${chestLink}`,
+					`<b>Explore:</b> click a condition. Every chart and the explorer below will retell the journey for that group — scroll up to replay it.`
+				]}>
+				{#snippet graphic(step)}<ExplodeChart cube={cube!} {step} />{/snippet}
+			</StoryScene>
+			<WaffleScene cube={cube!} />
+		</section>
 	</div>
 
 	<main id="explore" class="explore">
 		<header class="explore-head">
-			<span class="num">5</span>
+			<span class="num">4</span>
 			<div>
 				<div class="kicker">Explore</div>
-				<h2>Your turn: test the pattern yourself</h2>
-				<p>Every chart below is linked. Change a filter, click an acuity label or a condition row, and all views update together. Hover any mark for exact numbers.</p>
+				<h2>Explore: test the pattern</h2>
+			<p>Every chart below is linked. Change a filter, click an acuity label or a condition row, and all views update together. Hover any mark for exact numbers. Use the <b>Gender</b> switch to re-run every chart for women or men only and check whether each pattern still holds.</p>
 			</div>
 		</header>
 
@@ -379,6 +378,17 @@
 	@media (prefers-reduced-motion: reduce) { :global(html) { scroll-behavior: auto; } }
 
 	.story { position: relative; padding-bottom: 8vh; }
+	.coordinated-views { display: grid; grid-template-rows: repeat(2, minmax(0, 1fr)); gap: 16px; height: 100%; min-height: 0; }
+	.coordinated-panel { min-height: 0; overflow: hidden; padding: 2px 0; display: flex; flex-direction: column; }
+	.journey-intro { max-width: 900px; margin: 0 auto; padding: 9vh 28px 3vh; }
+	.journey-intro .kicker { font-size: 0.78rem; font-weight: 800; letter-spacing: 0.12em; text-transform: uppercase; color: #2563eb; }
+	.journey-intro h2 { margin: 4px 0 0; font-size: clamp(1.7rem, 3vw, 2.5rem); letter-spacing: -0.025em; line-height: 1.15; }
+	.journey-intro p { margin: 10px 0 0; max-width: 760px; color: #475569; line-height: 1.65; }
+	.appendix { border-top: 1px solid #dbe4f3; padding-top: 8vh; }
+	.appendix-head { max-width: 1400px; margin: 0 auto; padding: 0 28px; }
+	.appendix-head .kicker { font-size: 0.78rem; font-weight: 800; letter-spacing: 0.12em; text-transform: uppercase; color: #2563eb; }
+	.appendix-head h2 { margin: 4px 0 0; font-size: clamp(1.6rem, 3vw, 2.3rem); letter-spacing: -0.025em; }
+	.appendix-head p { margin: 8px 0 0; color: #475569; max-width: 760px; line-height: 1.6; }
 
 	.explore { max-width: 1240px; margin: 0 auto; padding: 10vh 28px 60px; }
 	.explore-head { display: flex; gap: 18px; align-items: baseline; margin-bottom: 18px; }
@@ -415,6 +425,7 @@
 	.tooltip .first { font-weight: 700; margin-bottom: 2px; }
 
 	@media (max-width: 760px) {
+		.coordinated-views { grid-template-rows: repeat(2, minmax(260px, 1fr)); overflow-y: auto; }
 		.takeaways { grid-template-columns: 1fr; }
 		.explore { padding: 8vh 16px 40px; }
 	}

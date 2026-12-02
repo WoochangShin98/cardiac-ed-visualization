@@ -32,7 +32,7 @@
 
 	// color scales
 	const LO = 2, HI = 8;
-	const seq = ['#fff7ec', '#fdd49e', '#fc8d59', '#d7301f', '#7f0000'];
+	const seq = ['#ffffff', '#f1f1f1', '#d4d4d4', '#737373', '#262626'];
 	function lerp(a: string, b: string, t: number) {
 		const p = (s: string) => [1, 3, 5].map((i) => parseInt(s.slice(i, i + 2), 16));
 		const [x, y] = [p(a), p(b)];

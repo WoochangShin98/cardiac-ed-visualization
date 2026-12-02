@@ -11,6 +11,8 @@
 	import StackBars from './StackBars.svelte';
 	import VitalsPanel from '#lib/components/VitalsPanel.svelte';
 	import EcgStrip from './EcgStrip.svelte';
+	import AcuityViews from './AcuityViews.svelte';
+	import VitalsParallel from './VitalsParallel.svelte';
 
 	let { cube, step, kind }: { cube: Cube; step: number; kind: 'arrival' | 'acuity' | 'dx' } = $props();
 
@@ -71,13 +73,10 @@
 		<div class="sub">Median (dot) and middle 50% (bar); green band = typical adult range. Hover for exact values.</div>
 		<EcgStrip {cube} />
 		<div class="vitals"><VitalsPanel {cube} /></div>
+		<VitalsParallel {cube} />
 	{/if}
 {:else if kind === 'acuity'}
-	<div class="title">How urgent is each visit at triage?</div>
-	<div class="sub">Share of visits by triage acuity · 1 = most urgent</div>
-	<StackBars rows={acuityRows} partLabels={['Acuity 1', 'Acuity 2', 'Acuity 3', 'Acuity 4', 'Acuity 5']}
-		partColors={['#7f1d1d', '#dc2626', '#f59e0b', '#fcd34d', '#fef3c7']}
-		highlight={step >= 1 ? [0, 1] : null} darkText={[2, 3, 4]} />
+	<AcuityViews {cube} {step} />
 {:else}
 	<div class="title">How many diagnoses are recorded per visit?</div>
 	<div class="sub">{step === 0 ? 'Share of visits by number of distinct diagnoses' : 'Split by disposition: admitted vs. sent home'}</div>

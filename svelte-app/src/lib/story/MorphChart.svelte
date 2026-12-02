@@ -1,175 +1,152 @@
-<!--
-  Scene 4 graphic: mean-pain bars MORPH into full 0-10 distributions.
-  step 0: FP1-style mean bars · step 1: 100% stacked distributions · step 2: highlight severe pain (7-10)
-  Every bar is built from 11 slices so the same marks can move between the two layouts.
--->
+<!-- Coordinated views of reported pain: averages and full distributions. -->
 <script lang="ts">
-	import { Tween } from 'svelte/motion';
-	import { cubicInOut } from 'svelte/easing';
-	import { COLORS, PAIN_COLORS, NON_CARDIAC, nz, fmt1, fmtInt, pct, type Cell, type Cube } from '#lib/cube.ts';
+	import { COLORS, NON_CARDIAC, nz, fmt1, fmtInt, pct, type Cell, type Cube } from '#lib/cube.ts';
 	import { filters } from '#lib/state.svelte.ts';
-	import { storyCell, reduceMotion } from './story.ts';
+	import { storyCell } from './story.ts';
 	import { showTip, hideTip } from '#lib/tooltip.svelte.ts';
 
 	let { cube, step }: { cube: Cube; step: number } = $props();
+	let selectedAcuity = $state<string | null>(null);
 
-	let w = $state(700);
-	let h = $state(420);
-	const m = { top: 16, right: 16, bottom: 40, left: 70 };
-	const levels = ['1', '2', '3', '4', '5'];
+	const levels = ['1', '2', '3', '4'];
 	const K = 11;
+	const distView = { w: 700, h: 330, left: 88, right: 74, top: 28, bottom: 42 };
+	const CARDIAC_PAIN_COLORS = [
+		'#ffffff', '#eff6ff', '#dbeafe', '#bfdbfe', '#93c5fd', '#60a5fa',
+		'#3b82f6', '#2563eb', '#1d4ed8', '#1e40af', '#172554'
+	];
+	const NON_CARDIAC_PAIN_COLORS = [
+		'#ffffff', '#fff7ed', '#ffedd5', '#fed7aa', '#fdba74', '#fb923c',
+		'#f97316', '#ea580c', '#c2410c', '#9a3412', '#7c2d12'
+	];
 
 	const dist = (c: Cell | null) => {
-		const v = c?.pain.dist.map(nz) ?? new Array(K).fill(0);
-		const t = v.reduce((a, b) => a + b, 0) || 1;
-		return v.map((x) => x / t);
+		const values = c?.pain.dist.map(nz) ?? new Array(K).fill(0);
+		const total = values.reduce((a, b) => a + b, 0) || 1;
+		return values.map((value) => value / total);
 	};
 
 	const bars = $derived(
-		levels.flatMap((a, ai) =>
+		levels.flatMap((acuity, ai) =>
 			[
 				{ g: filters.group, col: COLORS.focus, gi: 0 },
 				{ g: NON_CARDIAC, col: COLORS.baseline, gi: 1 }
-			].map((s) => {
-				const c = storyCell(cube, s.g, { acuity: a });
-				return { ...s, ai, a, c, mean: c?.pain.mean ?? 0, shares: dist(c), ok: !!c && c.pain.n > 0 };
+			].map((group) => {
+				const cell = storyCell(cube, group.g, { acuity });
+				return {
+					...group,
+					ai,
+					acuity,
+					cell,
+					mean: cell?.pain.mean ?? 0,
+					shares: dist(cell),
+					ok: !!cell && cell.pain.n > 0
+				};
 			})
 		)
 	);
 
-	const iw = $derived(Math.max(100, w - m.left - m.right));
-	const ih = $derived(Math.max(100, h - m.top - m.bottom));
-
-	const layout = $derived.by(() => {
-		const out: { x: number; y: number; w: number; h: number }[] = [];
-		const colW = iw / levels.length;
-		const bw = Math.min(46, colW * 0.32);
-		const rowH = ih / levels.length;
-		const bh = Math.min(34, rowH * 0.36);
-		for (const b of bars) {
-			if (step === 0) {
-				const H = (b.mean / 10) * ih;
-				const x0 = m.left + b.ai * colW + colW / 2 - bw - 2 + b.gi * (bw + 4);
-				for (let k = 0; k < K; k++)
-					out.push({ x: (x0 - m.left) / iw, y: 1 - ((k + 1) * H) / K / ih, w: bw / iw, h: H / K / ih });
-			} else {
-				const y0 = m.top + b.ai * rowH + rowH / 2 - bh - 2 + b.gi * (bh + 4);
-				let acc = 0;
-				for (let k = 0; k < K; k++) {
-					out.push({ x: acc, y: (y0 - m.top) / ih, w: Math.max(0, b.shares[k] - 0.6 / iw), h: bh / ih });
-					acc += b.shares[k];
-				}
-			}
-		}
-		return out;
-	});
-
-	const geo = Tween.of(() => layout, { duration: reduceMotion() ? 0 : 900, easing: cubicInOut });
-
-	const fillFor = (barIdx: number, k: number) => {
-		const b = bars[barIdx];
-		if (step === 0) return b.col;
-		if (step >= 2 && k < 7) return '#e7eaf0';
-		return PAIN_COLORS[k];
-	};
-	const severe = (s: number[]) => s.slice(7).reduce((a, b) => a + b, 0);
+	const distributionChartWidth = distView.w - distView.left - distView.right;
+	const distributionChartHeight = distView.h - distView.top - distView.bottom;
+	const displayName = (group: string) => (group === NON_CARDIAC ? 'Non-cardiac' : group);
+	const severe = (shares: number[]) => shares.slice(7).reduce((a, b) => a + b, 0);
 	const all = $derived({
 		f: dist(storyCell(cube, filters.group)),
 		b: dist(storyCell(cube, NON_CARDIAC))
 	});
+
+	const visibleLevels = $derived(selectedAcuity ? [selectedAcuity] : levels);
+	const distributionY = (ai: number, gi: number) =>
+		distView.top + ai * (distributionChartHeight / visibleLevels.length) + 7 + gi * 17;
+	const distributionX = (share: number) => distView.left + share * distributionChartWidth;
+	const meanX = distView.w - distView.right + 8;
+	const meanPosition = (bar: (typeof bars)[number]) => {
+		const mean = Math.max(0, Math.min(10, bar.mean));
+		const lowerPain = Math.floor(mean);
+		const before = bar.shares.slice(0, lowerPain).reduce((sum, share) => sum + share, 0);
+		return before + (mean - lowerPain) * (bar.shares[lowerPain] ?? 0);
+	};
+	const chooseAcuity = (acuity: string) => {
+		selectedAcuity = selectedAcuity === acuity ? null : acuity;
+	};
+	const painFill = (barIndex: number, pain: number) => {
+		const bar = bars[barIndex];
+		return (bar.g === NON_CARDIAC ? NON_CARDIAC_PAIN_COLORS : CARDIAC_PAIN_COLORS)[pain];
+	};
 </script>
 
-<div class="title">{step === 0 ? 'Average reported pain by triage acuity' : 'Full distribution of reported pain (0–10)'}</div>
-<div class="sub">
-	{#if step === 0}
-		<span class="key"><i style:background={COLORS.focus}></i>{filters.group}</span>
-		<span class="key"><i style:background={COLORS.baseline}></i>Non-cardiac</span>
-	{:else}
-		<span>Top bar = {filters.group} · bottom bar = non-cardiac</span>
-		<span class="ramp">{#each PAIN_COLORS as c, i}<span style:background={step >= 2 && i < 7 ? '#e7eaf0' : c}>{i === 0 || i === 10 ? i : ''}</span>{/each}</span>
-	{/if}
-</div>
+<div class="title">Reported pain by triage acuity</div>
+<div class="sub">Full distribution of reported pain by triage acuity; mean pain is shown beside each group’s bar.</div>
 
-<div class="wrap" bind:clientWidth={w} bind:clientHeight={h}>
-	<svg width={w} height={h} role="img" aria-label="Pain by acuity">
-		<g class="fade" style:opacity={step === 0 ? 1 : 0}>
-			{#each [0, 2, 4, 6, 8, 10] as t}
-				<line x1={m.left} x2={w - m.right} y1={m.top + ih - (t / 10) * ih} y2={m.top + ih - (t / 10) * ih} stroke={COLORS.grid} />
-				<text x={m.left - 8} y={m.top + ih - (t / 10) * ih + 4} class="tick" text-anchor="end">{t}</text>
+<div class="views">
+	<section class="view active">
+		<h3>Full distribution of reported pain</h3>
+		<p class="view-sub">Share of visits at each pain score; darker colors indicate more pain. The diamond marks the mean. Click an acuity label to focus on one level.</p>
+		<svg viewBox={`0 0 ${distView.w} ${distView.h}`} role="img" aria-label="Full distribution of reported pain by triage acuity">
+			{#each visibleLevels as acuity, ai}
+				<g class:chosen={selectedAcuity === acuity} class="acuity-choice" role="button" tabindex="0" aria-pressed={selectedAcuity === acuity} aria-label={`Show only pain distribution for acuity ${acuity}`} onclick={() => chooseAcuity(acuity)} onkeydown={(event) => (event.key === 'Enter' || event.key === ' ') && chooseAcuity(acuity)}>
+					<text x={distView.left - 8} y={distView.top + ai * (distributionChartHeight / visibleLevels.length) + 20} class="lbl" text-anchor="end">Acuity {acuity}</text>
+				</g>
 			{/each}
-			{#each levels as a, i}
-				<text x={m.left + (i + 0.5) * (iw / levels.length)} y={m.top + ih + 20} class="lbl" text-anchor="middle">Acuity {a}</text>
+			{#each [0, 0.25, 0.5, 0.75, 1] as tick}
+				<text x={distView.left + tick * distributionChartWidth} y={distView.h - 12} class="tick" text-anchor="middle">{tick * 100}%</text>
 			{/each}
-		</g>
-		<g class="fade" style:opacity={step >= 1 ? 1 : 0}>
-			{#each levels as a, i}
-				<text x="4" y={m.top + (i + 0.5) * (ih / levels.length) + 4} class="lbl">Acuity {a}</text>
-			{/each}
-			{#each [0, 0.25, 0.5, 0.75, 1] as t}
-				<text x={m.left + t * iw} y={m.top + ih + 20} class="tick" text-anchor="middle">{t * 100}%</text>
-			{/each}
-		</g>
-
-		{#each bars as b, bi}
-			{#if b.ok}
-				{#each { length: K } as _, k}
-					{@const r = geo.current[bi * K + k]}
-					{#if r}
-						<rect x={m.left + r.x * iw} y={m.top + r.y * ih} width={Math.max(0, r.w * iw)} height={Math.max(0, r.h * ih)} style:fill={fillFor(bi, k)} class="seg"
+			{#each bars as bar, bi}
+				{#if !selectedAcuity || bar.acuity === selectedAcuity}
+					{@const rowIndex = visibleLevels.indexOf(bar.acuity)}
+					{@const y = distributionY(rowIndex, bar.gi)}
+				{#if bar.ok}
+					{#each { length: K } as _, pain}
+						{@const previous = bar.shares.slice(0, pain).reduce((a, b) => a + b, 0)}
+						<rect x={distributionX(previous)} y={y} width={Math.max(0, bar.shares[pain] * distributionChartWidth - 0.6)} height="12" style:fill={painFill(bi, pain)}
 							role="presentation"
-							onmousemove={(e) => showTip(e, step === 0
-								? [`${b.g} · acuity ${b.a}`, `Mean pain ${fmt1(b.mean)} / 10`, `n = ${fmtInt(b.c?.pain.n)}`]
-								: [`${b.g} · acuity ${b.a}`, `Pain ${k}: ${pct(b.shares[k])} of visits`, `n = ${fmtInt(b.c?.pain.n)}`])}
+							onmousemove={(event) => showTip(event, [`${displayName(bar.g)} · acuity ${bar.acuity}`, `Pain ${pain}: ${pct(bar.shares[pain])} of visits`, `n = ${fmtInt(bar.cell?.pain.n)}`])}
 							onmouseleave={hideTip} />
-					{/if}
-				{/each}
-			{:else}
-				<!-- group hidden for privacy (fewer than min_cell_size visits): show a placeholder, not a gap -->
-				{@const colW = iw / levels.length}
-				{@const bw = Math.min(46, colW * 0.32)}
-				{@const rowH = ih / levels.length}
-				{@const bh = Math.min(34, rowH * 0.36)}
-				{#if step === 0}
-					{@const x0 = m.left + b.ai * colW + colW / 2 - bw - 2 + b.gi * (bw + 4)}
-					<g role="presentation"
-						onmousemove={(e) => showTip(e, [`${b.g} · acuity ${b.a}`, `Fewer than ${cube.meta.min_cell_size} visits`, 'Hidden to protect privacy'])}
-						onmouseleave={hideTip}>
-						<rect x={x0} y={m.top + ih - 46} width={bw} height="46" rx="3" class="hidden-box" style:stroke={b.col} />
-						<text x={x0 + bw / 2} y={m.top + ih - 26} text-anchor="middle" class="hidden-txt">n &lt;</text>
-						<text x={x0 + bw / 2} y={m.top + ih - 12} text-anchor="middle" class="hidden-txt">{cube.meta.min_cell_size}</text>
-					</g>
+					{/each}
+					{@const meanMarkerX = distributionX(meanPosition(bar))}
+					<line x1={meanMarkerX} x2={meanMarkerX} y1={y - 3} y2={y + 15} stroke={bar.col} stroke-width="2.5" />
+					<polygon points={`${meanMarkerX},${y - 7} ${meanMarkerX + 4},${y - 2} ${meanMarkerX},${y + 3} ${meanMarkerX - 4},${y - 2}`} fill={bar.col} stroke="#fff" stroke-width="1" role="presentation"
+						onmousemove={(event) => showTip(event, [`${displayName(bar.g)} · acuity ${bar.acuity}`, `Mean pain ${fmt1(bar.mean)} / 10`])} onmouseleave={hideTip} />
 				{:else}
-					{@const y0 = m.top + b.ai * rowH + rowH / 2 - bh - 2 + b.gi * (bh + 4)}
-					<rect x={m.left} y={y0} width={iw} height={bh} rx="3" class="hidden-box" style:stroke={b.col} />
-					<text x={m.left + 10} y={y0 + bh / 2 + 4} class="hidden-txt">{b.g === NON_CARDIAC ? 'Non-cardiac' : b.g}: fewer than {cube.meta.min_cell_size} visits, hidden for privacy</text>
+					<rect x={distView.left} y={y} width={distributionChartWidth} height="12" rx="3" class="hidden-box" style:stroke={bar.col} />
+					<text x={distView.left + 6} y={y + 10} class="hidden-txt">Hidden for privacy</text>
 				{/if}
-			{/if}
-		{/each}
-	</svg>
+				{/if}
+			{/each}
+		</svg>
+		{#if selectedAcuity}<button class="clear-selection" onclick={() => (selectedAcuity = null)}>Show all acuities</button>{/if}
+		<div class="legend"><span><i style:background={COLORS.focus}></i>Top bar: {displayName(filters.group)}</span><span><i style:background={COLORS.baseline}></i>Bottom bar: Non-cardiac</span><span><i class="mean-swatch"></i>Mean</span></div>
+	</section>
 </div>
-{#if bars.some((b) => !b.ok)}
+
+{#if bars.some((bar) => !bar.ok)}
 	<div class="note">Dashed boxes: fewer than {cube.meta.min_cell_size} visits, hidden to protect patient privacy.</div>
 {/if}
 <div class="foot" style:opacity={step >= 2 ? 1 : 0}>
-	Severe pain (7–10): <b style:color={COLORS.focus}>{pct(severe(all.f))}</b> of {filters.group} vs
+	Severe pain (7–10): <b style:color={COLORS.focus}>{pct(severe(all.f))}</b> of {displayName(filters.group)} vs
 	<b style:color={COLORS.baseline}>{pct(severe(all.b))}</b> of non-cardiac visits
 </div>
 
 <style>
 	.title { font-size: 1.1rem; font-weight: 700; }
-	.sub { font-size: 0.8rem; color: #64748b; margin-top: 6px; display: flex; gap: 12px; flex-wrap: wrap; align-items: center; min-height: 20px; }
-	.key { display: inline-flex; align-items: center; gap: 5px; font-weight: 600; color: #334155; }
-	.key i { width: 10px; height: 10px; border-radius: 2px; display: inline-block; }
-	.ramp { display: inline-flex; border-radius: 4px; overflow: hidden; }
-	.ramp span { width: 16px; height: 14px; font-size: 9px; line-height: 14px; text-align: center; color: #fff; text-shadow: 0 0 2px #000a; transition: background 0.6s; }
-	.wrap { flex: 1 1 auto; min-height: 0; }
+	.sub { font-size: 0.8rem; color: #64748b; margin-top: 6px; line-height: 1.45; }
+	.views { display: block; flex: 1 1 auto; min-height: 0; }
+	.view { min-width: 0; padding: 10px 10px 6px; border: 1px solid #e6ebf3; border-radius: 12px; background: #fbfcfe; opacity: 0.7; transition: opacity 0.35s ease, border-color 0.35s ease, box-shadow 0.35s ease; }
+	.view.active { opacity: 1; border-color: #bfd3fb; box-shadow: 0 6px 16px rgba(37, 99, 235, 0.08); }
+	h3 { margin: 0; font-size: 0.9rem; }
+	.view-sub { margin: 3px 0 0; min-height: 30px; font-size: 0.72rem; line-height: 1.35; color: #64748b; }
+	svg { display: block; width: 100%; height: auto; margin-top: 4px; }
+	.legend { display: flex; flex-wrap: wrap; gap: 8px 12px; font-size: 0.68rem; color: #475569; }
+	.legend span { display: inline-flex; align-items: center; gap: 4px; }
+	.legend i { width: 9px; height: 9px; border-radius: 2px; display: inline-block; }
 	.hidden-box { fill: #f8fafc; stroke-dasharray: 4 3; stroke-width: 1.5; }
-	.hidden-txt { font-size: 11px; font-weight: 700; fill: #64748b; }
+	.hidden-txt { font-size: 9px; font-weight: 700; fill: #64748b; }
 	.note { font-size: 0.78rem; color: #64748b; margin-top: 4px; }
-	svg { display: block; }
-	.seg { transition: fill 0.6s ease; }
-	.fade, .foot { transition: opacity 0.5s ease; }
-	.tick { font-size: 11px; fill: #64748b; }
-	.lbl { font-size: 12.5px; font-weight: 700; fill: #172033; }
-	.foot { font-size: 0.95rem; margin-top: 6px; }
+	.tick { font-size: 10px; fill: #64748b; }
+	.lbl { font-size: 10.5px; font-weight: 700; fill: #172033; }
+	.mean-swatch { width: 0 !important; height: 12px !important; border-left: 3px solid #64748b; border-radius: 0 !important; }
+	.acuity-choice { cursor: pointer; }
+	.acuity-choice.chosen .lbl { fill: #2563eb; }
+	.clear-selection { margin-top: 4px; align-self: flex-start; font: inherit; font-size: 0.72rem; padding: 4px 8px; border: 1px solid #cbd5e1; border-radius: 6px; background: #fff; color: #2563eb; cursor: pointer; }
+	.foot { font-size: 0.88rem; margin-top: 6px; transition: opacity 0.35s ease; }
 </style>
