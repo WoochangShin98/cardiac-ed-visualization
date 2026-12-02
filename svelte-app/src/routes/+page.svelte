@@ -11,15 +11,10 @@
 	import GapChart from '#lib/story/GapChart.svelte';
 	import SplitChart from '#lib/story/SplitChart.svelte';
 	import MorphChart from '#lib/story/MorphChart.svelte';
-	import ExplodeChart from '#lib/story/ExplodeChart.svelte';
 	import JourneyStepper from '#lib/story/JourneyStepper.svelte';
-	import RaceScene from '#lib/story/RaceScene.svelte';
-	import WaffleScene from '#lib/story/WaffleScene.svelte';
-	import FlowScene from '#lib/story/FlowScene.svelte';
 	import ConditionMap from '#lib/story/ConditionMap.svelte';
 	import StayMatrix from '#lib/story/StayMatrix.svelte';
 	import PatientScene from '#lib/story/PatientScene.svelte';
-	import StageCharts from '#lib/story/StageCharts.svelte';
 	import StageTerms from '#lib/story/StageTerms.svelte';
 	import SankeyRadar from '#lib/story/SankeyRadar.svelte';
 
@@ -199,11 +194,6 @@
 				{ t: 'Admitted', s: 'moved into a hospital bed', d: 'Moved from the ED into a hospital bed for further care.' },
 				{ t: 'Other', s: 'transfer, left early, …', d: 'Everything else, e.g. transferred to another hospital or left before treatment was finished.' },
 				{ t: 'Box plot', s: 'box = middle 50%', d: 'The box holds the middle 50% of visits; the thick tick is the median; the line spans the 10th to 90th percentile.' }
-			] },
-			{ id: 'appendix-arrival', label: 'Arrival', terms: [
-				{ t: 'Cardiac (our definition)', s: '≥1 heart-related diagnosis', d: 'A visit with at least one heart-related ED diagnosis, grouped into 5 conditions: MI, heart failure, arrhythmia, other cardiovascular, chest pain.' },
-				{ t: 'Arrival transport', s: 'ambulance, walk-in, …', d: 'How the patient got to the ED: ambulance, helicopter, walk-in, or other.' },
-				{ t: 'Vital signs', s: 'heart rate, BP, O₂, …', d: 'Heart rate, blood pressure, oxygen level, breathing rate and temperature, measured when the patient arrives.' }
 			] }
 		]} />
 
@@ -268,49 +258,6 @@
 				{/snippet}
 			</StoryScene>
 		</div>
-
-		<!-- ================= Appendix · Arrival ================= -->
-		<section id="appendix-arrival" class="appendix">
-			<header class="appendix-head">
-				<div class="kicker">Appendix</div>
-				<h2>Arrival</h2>
-				<p>The arrival context and triage vital signs that begin the patient’s ED journey.</p>
-			</header>
-			<PatientScene arrival kicker="Appendix · Arrival" title="Patient arrival at the Emergency Department" />
-			<StoryScene num="A1" kicker="Appendix · Arrival" title="Who comes in, and how?"
-				steps={[
-					`<b class="c">${pct(N.ambF)}</b> of ${G} patients arrive by ambulance, compared with <b class="n">${pct(N.ambB)}</b> of everyone else.`,
-					`At triage, though, their vital signs look much like everyone else’s: systolic blood pressure <b class="c">${fmt1(N.sbpF)}</b> vs <b class="n">${fmt1(N.sbpB)}</b> mmHg, heart rate <b class="c">${fmt1(N.hrF)}</b> vs <b class="n">${fmt1(N.hrB)}</b>. Hover a panel for exact values.`
-				]}>
-				{#snippet graphic(step)}<StageCharts cube={cube!} {step} kind="arrival" />{/snippet}
-			</StoryScene>
-			<RaceScene cube={cube!} />
-			<StoryScene num="A2" kicker="Appendix · ED stay" title="Is it just because they are more urgent?"
-				steps={[
-					`Maybe ${G} patients are simply more urgent, and urgent patients take longer. If so, the gap should disappear when we compare patients triaged at the <b>same acuity</b>.`,
-					`Split by triage acuity, the ${G} median is longer in <b>${N.kAll.k} of ${N.kAll.n}</b> acuity levels — ${verdict(N.kAll)}.`
-				]}>
-				{#snippet graphic(step)}<SplitChart cube={cube!} {step} />{/snippet}
-			</StoryScene>
-			<FlowScene cube={cube!} />
-			<StoryScene num="A3" kicker="Appendix · Disposition" title="More diagnoses to sort out"
-				steps={[
-					`<b class="c">${pct(N.dx3F)}</b> of ${G} visits record 3 or more diagnoses, versus <b class="n">${pct(N.dx3B)}</b> of other visits.`,
-					`Among patients <b>sent home</b>, <b class="c">${pct(N.dx3HomeF)}</b> of ${G} visits have 3+ diagnoses vs <b class="n">${pct(N.dx3HomeB)}</b>. More to rule out may mean a longer work-up before discharge — an interpretation we still need to test.`
-				]}>
-				{#snippet graphic(step)}<StageCharts cube={cube!} {step} kind="dx" />{/snippet}
-			</StoryScene>
-			<StoryScene num="A4" kicker="Appendix · Disposition" title="Not all cardiac patients are alike"
-				steps={[
-					`So far we have treated "cardiac" as one group.`,
-					`It is not. Split into five diagnosis groups, median stays range from <b>${fmt1(N.losLo?.c?.los.median)} h</b> (${N.losLo?.g}) to <b>${fmt1(N.losHi?.c?.los.median)} h</b> (${N.losHi?.g}).`,
-					`Admission rates differ even more: from <b>${pct(admit(N.admLo?.c ?? null))}</b> (${N.admLo?.g}) to <b>${pct(admit(N.admHi?.c ?? null))}</b> (${N.admHi?.g}).${chestLink}`,
-					`<b>Explore:</b> click a condition. Every chart and the explorer below will retell the journey for that group — scroll up to replay it.`
-				]}>
-				{#snippet graphic(step)}<ExplodeChart cube={cube!} {step} />{/snippet}
-			</StoryScene>
-			<WaffleScene cube={cube!} />
-		</section>
 	</div>
 
 	<main id="explore" class="explore">
@@ -393,11 +340,6 @@
 	.journey-intro .kicker { font-size: 0.78rem; font-weight: 800; letter-spacing: 0.12em; text-transform: uppercase; color: #2563eb; }
 	.journey-intro h2 { margin: 4px 0 0; font-size: clamp(1.7rem, 3vw, 2.5rem); letter-spacing: -0.025em; line-height: 1.15; }
 	.journey-intro p { margin: 10px 0 0; max-width: 760px; color: #475569; line-height: 1.65; }
-	.appendix { border-top: 1px solid #dbe4f3; padding-top: 8vh; }
-	.appendix-head { max-width: 1400px; margin: 0 auto; padding: 0 28px; }
-	.appendix-head .kicker { font-size: 0.78rem; font-weight: 800; letter-spacing: 0.12em; text-transform: uppercase; color: #2563eb; }
-	.appendix-head h2 { margin: 4px 0 0; font-size: clamp(1.6rem, 3vw, 2.3rem); letter-spacing: -0.025em; }
-	.appendix-head p { margin: 8px 0 0; color: #475569; max-width: 760px; line-height: 1.6; }
 
 	.explore { max-width: 1240px; margin: 0 auto; padding: 10vh 28px 60px; }
 	.explore-head { display: flex; gap: 18px; align-items: baseline; margin-bottom: 18px; }
