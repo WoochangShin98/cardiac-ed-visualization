@@ -200,9 +200,8 @@
 			{:else if male}
 				{@render body('m')}
 			{:else}
-				<!-- "All": a woman and a man walk together -->
-				<g transform="translate(-19 33) scale(0.86)">{@render body('f')}</g>
-				<g transform="translate(19 33) scale(0.86)" class="p2">{@render body('m')}</g>
+				<!-- "All": one neutral patient -->
+				{@render body('p')}
 			{/if}
 			<text x="0" y="96" text-anchor="middle" class="patient">Patient</text>
 			{#if tag}
