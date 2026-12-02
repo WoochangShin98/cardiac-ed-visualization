@@ -1,4 +1,4 @@
-Website: https://cardiac-ed-visualization.vercel.app/
+Website: https://woochangshin98.github.io/cardiac-ed-visualization/
 # Cardiac Patients in the Emergency Department
 
 **CSCI 5609: Visualization · University of Minnesota Twin Cities · Fall 2026**
