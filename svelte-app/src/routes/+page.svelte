@@ -21,7 +21,7 @@
 	import PatientScene from '#lib/story/PatientScene.svelte';
 	import StageCharts from '#lib/story/StageCharts.svelte';
 	import StageTerms from '#lib/story/StageTerms.svelte';
-	import SankeyScatter from '#lib/story/SankeyScatter.svelte';
+	import SankeyRadar from '#lib/story/SankeyRadar.svelte';
 
 	import FilterBar from '#lib/components/FilterBar.svelte';
 	import LosByAcuity from '#lib/components/LosByAcuity.svelte';
@@ -224,7 +224,7 @@
 					`Women were more likely than men to report higher pain scores for the same acuity conditions.`
 				]}>
 				{#snippet graphic(step)}
-					{#if step <= 1}<SankeyScatter cube={cube!} {step} />{:else}<MorphChart cube={cube!} step={step - 2} />{/if}
+					{#if step <= 1}<SankeyRadar cube={cube!} {step} />{:else}<MorphChart cube={cube!} step={step - 2} />{/if}
 				{/snippet}
 			</StoryScene>
 		</div>
