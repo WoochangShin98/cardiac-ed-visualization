@@ -17,7 +17,7 @@ The site follows one patient through three ED stages, then hands over to free ex
 
 | Stage | Question | Visualization |
 |---|---|---|
-| 1 · Triage | More urgent, but less pain? | **Linked Sankey + spider chart.** The Sankey runs group → gender → reported pain; the spider chart shows triage acuity 1–5. Click any node or ribbon to redraw the spider chart for that slice. An animated pain distribution then shifts from women to men. |
+| 1 · Triage | How gender and reported pain affect triage acuity | **Linked Sankey + spider chart.** The Sankey runs group → gender → reported pain; the spider chart shows triage acuity 1–5. Click any node or ribbon to redraw the spider chart for that slice. An animated pain distribution then shifts from women to men. |
 | 2 · ED stay | Who stays longer? | **Stay matrix.** Rows are heart conditions, columns are acuity levels, and each cell is split into women and men. Color shows median stay first, then the women − men gap. |
 | 3 · Disposition | Admitted or sent home? | **Linked views.** Stay length for admitted vs. discharged patients, plus a condition map (median stay × admission rate) that shows women and men as separate marks. Click a condition to follow it. |
 | 4 · Explore | Your turn | **Linked dashboard.** A sticky filter bar (group, acuity, disposition, gender) drives four views that update together. |
