@@ -14,7 +14,6 @@
 	import JourneyStepper from '#lib/story/JourneyStepper.svelte';
 	import ConditionMap from '#lib/story/ConditionMap.svelte';
 	import StayMatrix from '#lib/story/StayMatrix.svelte';
-	import StayCity3D from '#lib/story/StayCity3D.svelte';
 	import PatientScene from '#lib/story/PatientScene.svelte';
 	import StageTerms from '#lib/story/StageTerms.svelte';
 	import SankeyRadar from '#lib/story/SankeyRadar.svelte';
@@ -226,13 +225,6 @@
 				]}>
 				{#snippet graphic(step)}<StayMatrix cube={cube!} {step} />{/snippet}
 			</StoryScene>
-			<!-- 3D view of the same matrix (added for FP3; the 2D scene above is unchanged) -->
-			<section class="city3d" aria-labelledby="city3d-title">
-				<div class="kicker">ED stay · 3D view</div>
-				<h2 id="city3d-title">The same stay matrix, in 3D</h2>
-				<p>Each bar stands on its condition × acuity cell; its <b>height is the median ED stay</b>, purple for women and orange for men. Drag to turn it around, switch to <b>Gap</b> to see who stays longer, and click a bar to follow that condition through the rest of the page.</p>
-				<StayCity3D cube={cube!} />
-			</section>
 		</div>
 
 		<!-- ================= Stage 3 · Disposition ================= -->
@@ -338,10 +330,6 @@
 	.story { position: relative; padding-bottom: 8vh; }
 	.coordinated-views { display: grid; grid-template-rows: repeat(2, minmax(0, 1fr)); gap: 16px; height: 100%; min-height: 0; }
 	.coordinated-panel { min-height: 0; overflow: hidden; padding: 2px 0; display: flex; flex-direction: column; }
-	.city3d { max-width: 1240px; margin: 0 auto; padding: 4vh 28px 8vh; }
-	.city3d .kicker { font-size: 0.78rem; font-weight: 800; letter-spacing: 0.12em; text-transform: uppercase; color: #2563eb; }
-	.city3d h2 { margin: 4px 0 0; font-size: clamp(1.5rem, 2.6vw, 2.1rem); letter-spacing: -0.025em; }
-	.city3d > p { margin: 8px 0 16px; max-width: 820px; color: #475569; line-height: 1.6; }
 	.journey-intro { max-width: 900px; margin: 0 auto; padding: 9vh 28px 3vh; }
 	.journey-intro .kicker { font-size: 0.78rem; font-weight: 800; letter-spacing: 0.12em; text-transform: uppercase; color: #2563eb; }
 	.journey-intro h2 { margin: 4px 0 0; font-size: clamp(1.7rem, 3vw, 2.5rem); letter-spacing: -0.025em; line-height: 1.15; }

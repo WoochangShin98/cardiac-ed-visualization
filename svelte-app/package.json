@@ -26,7 +26,6 @@
 		"#lib/*": "./src/lib/*"
 	},
 	"dependencies": {
-		"layerchart": "^2.7.0",
-		"three": "^0.170.0"
+		"layerchart": "^2.7.0"
 	}
 }
