@@ -40,7 +40,7 @@
 					<div class="step" class:active={step === i}>
 						<div class="card">
 							<span class="dot">{i + 1}/{steps.length}</span>
-							<p>{@html text}</p>
+							<div class="txt">{@html text}</div>
 						</div>
 					</div>
 				{/each}
@@ -78,7 +78,13 @@
 	}
 	.step.active .card { opacity: 1; transform: none; border-color: #bfd3fb; }
 	.dot { font-size: 0.72rem; font-weight: 800; color: #94a3b8; letter-spacing: 0.08em; }
-	.card p { margin: 6px 0 0; font-size: 1.05rem; line-height: 1.65; color: #1e293b; }
+	.card .txt { margin: 6px 0 0; font-size: 1.05rem; line-height: 1.65; color: #1e293b; }
+	/* key term explained inside the story (not only in the top bar) */
+	.card :global(.def) { display: block; margin: 0 0 10px; padding: 8px 12px; border-radius: 10px; background: #f1f5f9; font-size: 0.88rem; line-height: 1.5; color: #334155; }
+	.card :global(.def b) { color: #172b4d; }
+	/* the one sentence the reader should remember from this step */
+	.card :global(.km) { display: block; margin-top: 12px; padding: 9px 12px; border-radius: 10px; background: #fff7d6; border: 1px solid #fde68a; font-weight: 800; font-size: 0.98rem; color: #78350f; }
+	.card :global(mark) { background: #fde68a; color: inherit; padding: 0 3px; border-radius: 3px; }
 	.card :global(b.c) { color: #2563eb; }
 	.card :global(b.n) { color: #d9622b; }
 

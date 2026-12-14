@@ -12,10 +12,8 @@
 
 	// Women -> men animation (local to this chart; the page-wide Gender switch is not changed).
 	// null = follow the page setting.
-	let localSex = $state<'Female' | 'Male' | null>(null);
-	let ghost = $state<number[] | null>(null); // women's mean-marker positions, kept while men are shown
-	let played = false;
-	let timer: ReturnType<typeof setTimeout> | undefined;
+	// scroll-driven: the first card of this chart shows women, the next card shows men (no button needed)
+	const localSex = $derived<'Female' | 'Male'>(step >= 1 ? 'Male' : 'Female');
 
 	const levels = ['1', '2', '3', '4'];
 	const K = 11;
@@ -69,12 +67,15 @@
 		distView.top + ai * (distributionChartHeight / visibleLevels.length) + 7 + gi * 17;
 	const distributionX = (share: number) => distView.left + share * distributionChartWidth;
 	const meanX = distView.w - distView.right + 8;
+	// bars are left-aligned from the most severe pain (10) down to no pain (0),
+	// so the coloured part of every bar starts at the same left edge
 	const posOf = (shares: number[], m: number) => {
 		const mean = Math.max(0, Math.min(10, m));
 		const lowerPain = Math.floor(mean);
 		const before = shares.slice(0, lowerPain).reduce((sum, share) => sum + share, 0);
-		return before + (mean - lowerPain) * (shares[lowerPain] ?? 0);
+		return 1 - (before + (mean - lowerPain) * (shares[lowerPain] ?? 0));
 	};
+	const above = (shares: number[], pain: number) => shares.slice(pain + 1).reduce((a, b) => a + b, 0);
 
 	// bars slide instead of jumping whenever the data behind them changes (gender, group, ...)
 	const tw = Tween.of(() => bars.map((b) => ({ s: b.shares, m: b.mean })), {
@@ -83,25 +84,15 @@
 	});
 	const cur = (bi: number) => tw.current[bi] ?? { s: bars[bi].shares, m: bars[bi].mean };
 
-	function playWomenToMen() {
-		clearTimeout(timer);
-		ghost = null;
-		localSex = 'Female';
-		timer = setTimeout(() => {
-			ghost = bars.map((b) => posOf(b.shares, b.mean)); // women's positions, frozen
-			localSex = 'Male';
-		}, 1500);
-	}
-	function backToPage() {
-		clearTimeout(timer);
-		ghost = null;
-		localSex = null;
-	}
-	// play once automatically when the "women vs men" card is reached
-	$effect(() => {
-		if (step >= 1 && !played) { played = true; playWomenToMen(); }
-	});
-	$effect(() => () => clearTimeout(timer));
+	// women's mean-marker positions, shown as a ghost once the chart has moved on to men
+	const ghost = $derived(
+		localSex === 'Male'
+			? levels.flatMap((acuity) => [filters.group, NON_CARDIAC].map((g) => {
+				const c = storyCell(cube, g, { acuity, gender: 'Female' });
+				return posOf(dist(c), c?.pain.mean ?? 0);
+			}))
+			: null
+	);
 	const chooseAcuity = (acuity: string) => {
 		selectedAcuity = selectedAcuity === acuity ? null : acuity;
 	};
@@ -117,19 +108,16 @@
 <div class="views">
 	<section class="view active">
 		<h3>Full distribution of reported pain</h3>
-		<p class="view-sub">Share of visits at each pain score; darker colors indicate more pain. The diamond marks the mean. Click an acuity label to focus on one level.</p>
+		<p class="view-sub">Bars start at the left with the most severe pain (darkest) and end with no pain (white): a longer coloured bar = more pain. The diamond marks the mean. Click an acuity label to focus on one level.</p>
 		<div class="play">
-			<button onclick={playWomenToMen}>▶ Replay: women → men</button>
-			{#if localSex}
-				<span class="now">Showing <b>{localSex === 'Female' ? 'women' : 'men'}</b>{#if ghost && localSex === 'Male'} · <span class="g">◇ = women's mean</span>: pain shifts lower, so the bars slide right{/if}</span>
-				<button class="ghost" onclick={backToPage}>Back to page setting</button>
-			{/if}
+			<span class="sexpill" class:on={localSex === 'Female'}>Women</span><span class="arrow">→</span><span class="sexpill" class:on={localSex === 'Male'}>Men</span>
+			<span class="now">{#if localSex === 'Male'}<span class="g">◇ = women's mean</span>: men report less pain, so every coloured bar gets shorter{:else}Keep scrolling to switch to men{/if}</span>
 		</div>
 		<svg viewBox={`0 0 ${distView.w} ${distView.h}`} role="img" aria-label="Full distribution of reported pain by triage acuity">
 			<defs><marker id="shift-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0 L10,5 L0,10 z" fill="#be185d" /></marker></defs>
 			{#each visibleLevels as acuity, ai}
 				<g class:chosen={selectedAcuity === acuity} class="acuity-choice" role="button" tabindex="0" aria-pressed={selectedAcuity === acuity} aria-label={`Show only pain distribution for acuity ${acuity}`} onclick={() => chooseAcuity(acuity)} onkeydown={(event) => (event.key === 'Enter' || event.key === ' ') && chooseAcuity(acuity)}>
-					<text x={distView.left - 8} y={distView.top + ai * (distributionChartHeight / visibleLevels.length) + 20} class="lbl" text-anchor="end">Acuity {acuity}</text>
+					<text x={distView.left - 8} y={distView.top + ai * (distributionChartHeight / visibleLevels.length) + 20} class="lbl" text-anchor="end">Acuity {acuity}{#if acuity === '1'}<tspan x={distView.left - 8} dy="12" class="sub1">most urgent</tspan>{/if}</text>
 				</g>
 			{/each}
 			{#each [0, 0.25, 0.5, 0.75, 1] as tick}
@@ -142,7 +130,7 @@
 				{#if bar.ok}
 					{#each { length: K } as _, pain}
 						{@const sh = cur(bi).s}
-						{@const previous = sh.slice(0, pain).reduce((a, b) => a + b, 0)}
+						{@const previous = above(sh, pain)}
 						<rect x={distributionX(previous)} y={y} width={Math.max(0, (sh[pain] ?? 0) * distributionChartWidth - 0.6)} height="12" style:fill={painFill(bi, pain)}
 							role="presentation"
 							onmousemove={(event) => showTip(event, [`${displayName(bar.g)} · acuity ${bar.acuity}`, `Pain ${pain}: ${pct(bar.shares[pain])} of visits`, `n = ${fmtInt(bar.cell?.pain.n)}`])}
@@ -195,6 +183,7 @@
 	.note { font-size: 0.78rem; color: #64748b; margin-top: 4px; }
 	.tick { font-size: 10px; fill: #64748b; }
 	.lbl { font-size: 10.5px; font-weight: 700; fill: #172033; }
+	.sub1 { font-size: 8.5px; font-weight: 600; fill: #64748b; }
 	.mean-swatch { width: 0 !important; height: 12px !important; border-left: 3px solid #64748b; border-radius: 0 !important; }
 	.acuity-choice { cursor: pointer; }
 	.acuity-choice.chosen .lbl { fill: #2563eb; }
@@ -204,6 +193,9 @@
 	.play button { font: inherit; font-weight: 700; border: 1px solid #be185d; color: #be185d; background: #fff; border-radius: 999px; padding: 4px 12px; cursor: pointer; }
 	.play button.ghost { border-color: #cbd5e1; color: #475569; }
 	.play .g { color: #be185d; font-weight: 700; }
+	.sexpill { font-weight: 800; padding: 3px 12px; border-radius: 999px; border: 1px solid #cbd5e1; color: #94a3b8; transition: all 0.4s; }
+	.sexpill.on { background: #172b4d; border-color: #172b4d; color: #fff; }
+	.arrow { color: #94a3b8; font-weight: 800; }
 	.shift { animation: grow 0.9s ease-out; }
 	@keyframes grow { from { opacity: 0; } }
 </style>

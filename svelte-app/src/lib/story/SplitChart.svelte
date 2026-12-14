@@ -18,19 +18,28 @@
 	const levels = ['1', '2', '3', '4', '5'];
 	const DISPO_BY_STEP = [ALL, ALL, 'Admitted', 'Home'];
 
-	const dispo = $derived(DISPO_BY_STEP[Math.min(step, 3)] ?? ALL);
+	// the scroll step picks the outcome, but the reader can also click a chip to switch at any time
+	let chosenDispo = $state<string | null>(null);
+	let lastStep = -1;
+	$effect(() => { if (step !== lastStep) { lastStep = step; chosenDispo = null; } });
+	const dispo = $derived(chosenDispo ?? DISPO_BY_STEP[Math.min(step, 3)] ?? ALL);
 	const stats = (c: Cell | null) =>
 		c && c.los.median != null
 			? [c.los.p10 ?? 0, c.los.q1 ?? 0, c.los.median, c.los.q3 ?? 0, c.los.p90 ?? 0]
 			: null;
 
-	const maxX = $derived.by(() => {
-		let mx = 8;
-		for (const d of [ALL, 'Admitted', 'Home'])
-			for (const a of [ALL, ...levels])
-				for (const g of [filters.group, NON_CARDIAC]) mx = Math.max(mx, storyCell(cube, g, { acuity: a, dispo: d })?.los.p90 ?? 0);
-		return Math.min(48, Math.ceil(mx / 4) * 4);
+	// axis fitted to the boxes on screen (10th–90th percentile), so short stays are not squeezed to the left
+	const shown = $derived.by(() => {
+		const out: number[][] = [];
+		for (const a of [ALL, ...levels])
+			for (const g of [filters.group, NON_CARDIAC]) {
+				const l = storyCell(cube, g, { acuity: a, dispo })?.los;
+				if (l && l.median != null) out.push([l.p10 ?? 0, l.p90 ?? 0]);
+			}
+		return out;
 	});
+	const minX = $derived(Math.max(0, Math.floor(Math.min(...shown.map((v) => v[0]), 99))));
+	const maxX = $derived(Math.min(48, Math.ceil(Math.max(minX + 4, ...shown.map((v) => v[1])))));
 
 	const iw = $derived(Math.max(100, w - m.left - m.right));
 	const ih = $derived(Math.max(100, h - m.top - m.bottom));
@@ -71,8 +80,8 @@
 		{ duration: reduceMotion() ? 0 : 800, easing: cubicInOut }
 	);
 
-	const x = (v: number) => m.left + (Math.min(v, maxX) / maxX) * iw;
-	const ticks = $derived(Array.from({ length: maxX / 4 + 1 }, (_, i) => i * 4));
+	const x = (v: number) => m.left + ((Math.max(minX, Math.min(v, maxX)) - minX) / (maxX - minX)) * iw;
+	const ticks = $derived(Array.from({ length: maxX - minX + 1 }, (_, i) => minX + i).filter((t) => (maxX - minX <= 12 ? true : t % 2 === 0)));
 
 	let brushing = $state(false);
 	let brushStart = $state(0);
@@ -81,7 +90,7 @@
 		const svg = event.currentTarget as SVGSVGElement;
 		const rect = svg.getBoundingClientRect();
 		const localX = ((event.clientX - rect.left) / Math.max(1, rect.width)) * w;
-		return Math.max(0, Math.min(maxX, ((localX - m.left) / iw) * maxX));
+		return Math.max(minX, Math.min(maxX, minX + ((localX - m.left) / iw) * (maxX - minX)));
 	};
 	const startBrush = (event: PointerEvent) => {
 		brushing = true;
@@ -109,7 +118,7 @@
 <div class="title">Length of stay by triage acuity</div>
 <div class="sub">
 	{#each [ALL, 'Admitted', 'Home'] as d, i}
-		<span class="chip" class:on={dispo === d}>{i === 0 ? 'All visits' : d === 'Home' ? 'Discharged home' : 'Admitted'}</span>
+		<button class="chip" class:on={dispo === d} aria-pressed={dispo === d} onclick={() => (chosenDispo = d)}>{i === 0 ? 'All visits' : d === 'Home' ? 'Discharged home' : 'Admitted'}</button>
 	{/each}
 	<span class="key"><i style:background={COLORS.focus}></i>{filters.group}</span>
 	<span class="key"><i style:background={COLORS.baseline}></i>Non-cardiac</span>
@@ -159,7 +168,7 @@
 <style>
 	.title { font-size: 1.1rem; font-weight: 700; }
 	.sub { font-size: 0.8rem; color: #64748b; margin-top: 6px; display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
-	.chip { padding: 3px 10px; border-radius: 999px; border: 1px solid #cbd5e1; transition: all 0.4s; }
+	.chip { font: inherit; font-size: inherit; background: #fff; color: #334155; cursor: pointer; padding: 3px 10px; border-radius: 999px; border: 1px solid #cbd5e1; transition: all 0.4s; }
 	.chip.on { background: #172b4d; color: #fff; border-color: #172b4d; }
 	.key { display: inline-flex; align-items: center; gap: 5px; font-weight: 600; color: #334155; margin-left: 6px; }
 	.key i { width: 10px; height: 10px; border-radius: 2px; display: inline-block; }

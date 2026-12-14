@@ -100,8 +100,8 @@
 <div class="sub">
 	<span>{stayWindow ? 'x = median stay in window · y = admitted in window · size = visits in window' : 'x = median stay · y = admitted · size = visits'}</span>
 	{#if stayWindow}<span class="selection-label">Showing median stays from {fmt1(stayWindow[0])}–{fmt1(stayWindow[1])} h</span>{/if}
-	{#if step >= 1}<span class="key"><svg width="12" height="12"><circle cx="6" cy="6" r="5" fill="#475569" /></svg>Women</span>
-		<span class="key"><svg width="12" height="12"><path d={diamond(6, 6, 5.5)} fill="#475569" /></svg>Men</span>{/if}
+	{#if step >= 1}<span class="key"><svg width="12" height="12"><circle cx="6" cy="6" r="5" fill="#5e3c99" /></svg>Women</span>
+		<span class="key"><svg width="12" height="12"><path d={diamond(6, 6, 5.5)} fill="#e66101" /></svg>Men</span>{/if}
 	<span class="hint">Click a bubble to follow that condition</span>
 </div>
 
@@ -142,7 +142,7 @@
 
 		{#each rows as r, i}
 			{@const v = tw.current[i]}
-			{@const col = COND_COLORS[r.g] ?? '#64748b'}
+			{@const col = '#64748b'}
 			{@const matches = !stayWindow || r.all.n > 0}
 			{#if v && r.all.x != null}
 				{@const fx = sx(v[0])} {@const fy = sy(v[1])} {@const mx = sx(v[2])} {@const my = sy(v[3])}
@@ -154,12 +154,15 @@
 						? [r.g, `Women: ${fmt1(r.f.x)} h · ${pct(r.f.y ?? 0)} admitted · n = ${fmtInt(r.f.n)}`, `Men: ${fmt1(r.m.x)} h · ${pct(r.m.y ?? 0)} admitted · n = ${fmtInt(r.m.n)}`]
 						: [r.g, `Median stay ${fmt1(r.all.x)} h`, `Admitted ${pct(r.all.y ?? 0)}`, `n ≈ ${fmtInt(r.all.n)}`])}
 					onmouseleave={hideTip}>
-					<line x1={fx} y1={fy} x2={mx} y2={my} stroke={col} stroke-width="3" opacity={step >= 1 ? 0.6 : 0} />
-					<circle cx={fx} cy={fy} r={rad(step >= 1 ? r.f.n : r.all.n, v[4])} fill={col} fill-opacity="0.78" stroke="#fff" stroke-width="2" />
+					<line x1={fx} y1={fy} x2={mx} y2={my} stroke="#94a3b8" stroke-width="3" opacity={step >= 1 ? 0.8 : 0} />
+					<circle cx={fx} cy={fy} r={rad(step >= 1 ? r.f.n : r.all.n, v[4])} fill={step >= 1 ? '#5e3c99' : col} fill-opacity="0.78" stroke="#fff" stroke-width="2" />
 					{#if step >= 1}
-						<path d={diamond(mx, my, rad(r.m.n, v[4]) * 1.15)} fill={col} fill-opacity="0.78" stroke="#fff" stroke-width="2" />
+						<path d={diamond(mx, my, rad(r.m.n, v[4]) * 1.15)} fill="#e66101" fill-opacity="0.78" stroke="#fff" stroke-width="2" />
 					{/if}
-					<text x={Math.max(fx, mx) + rad(r.all.n, v[4]) + 6} y={(fy + my) / 2 + 4} class="lbl" style:fill={col}>{short(r.g)}</text>
+					{#if r}{@const lx = Math.max(fx, mx) + rad(r.all.n, v[4]) + 6}
+						{@const tooFar = lx + short(r.g).length * 7.5 > w - 4}
+						<!-- labels that would run off the right edge (e.g. chest pain) go to the left of the bubble instead -->
+						<text x={tooFar ? Math.min(fx, mx) - rad(r.all.n, v[4]) - 6 : lx} y={(fy + my) / 2 + 4} text-anchor={tooFar ? 'end' : 'start'} class="lbl">{short(r.g)}</text>{/if}
 				</g>
 			{/if}
 		{/each}
@@ -178,7 +181,7 @@
 	.axis { font-size: 12px; font-weight: 700; fill: #334155; }
 	.quad { font-size: 12px; font-weight: 700; fill: #92400e; opacity: 0.8; }
 	.ref { font-size: 12px; font-weight: 800; }
-	.lbl { font-size: 13px; font-weight: 800; paint-order: stroke; stroke: #fff; stroke-width: 4px; pointer-events: none; }
+	.lbl { font-size: 13px; font-weight: 800; fill: #334155; paint-order: stroke; stroke: #fff; stroke-width: 4px; pointer-events: none; }
 	.cond { cursor: pointer; outline: none; }
 	.cond.dim { opacity: 0.16; }
 	.cond:hover circle, .cond:hover path, .cond.sel circle, .cond.sel path { fill-opacity: 1; stroke: #172033; }

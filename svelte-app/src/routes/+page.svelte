@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import { asset } from '$app/paths';
-	import { COLORS, CARDIAC_ALL, NON_CARDIAC, ALL, nz, fmt1, pct, type Cell, type Cube } from '#lib/cube.ts';
+	import { COLORS, CARDIAC_ALL, NON_CARDIAC, ALL, nz, fmt1, pct, getCell, DEFAULT_FILTERS, type Cell, type Cube } from '#lib/cube.ts';
 	import { filters, resetFilters } from '#lib/state.svelte.ts';
 	import { tip } from '#lib/tooltip.svelte.ts';
 	import { storyCell } from '#lib/story/story.ts';
@@ -16,7 +16,9 @@
 	import StayMatrix from '#lib/story/StayMatrix.svelte';
 	import PatientScene from '#lib/story/PatientScene.svelte';
 	import StageTerms from '#lib/story/StageTerms.svelte';
-	import SankeyRadar from '#lib/story/SankeyRadar.svelte';
+	import SankeyDumbbell from '#lib/story/SankeyDumbbell.svelte';
+	import GenderDumbbell from '#lib/story/GenderDumbbell.svelte';
+	import PatientRoom3D from '#lib/story/PatientRoom3D.svelte';
 
 	import FilterBar from '#lib/components/FilterBar.svelte';
 	import LosByAcuity from '#lib/components/LosByAcuity.svelte';
@@ -112,6 +114,25 @@
 		};
 	});
 
+	// numbers for the summary that connects the three stages before Explore
+	const SUM = $derived.by(() => {
+		if (!cube) return null;
+		const cb = cube;
+		const med = (g: string, o = {}) => storyCell(cb, g, o)?.los.median ?? null;
+		let k = 0, n = 0;
+		for (const g of cb.meta.dim_values.group.filter((x) => ![ALL, NON_CARDIAC, CARDIAC_ALL].includes(x)))
+			for (const a of ['1', '2', '3', '4']) {
+				const f = getCell(cb, { ...DEFAULT_FILTERS, group: g, acuity: a, gender: 'Female' })?.los.median;
+				const m = getCell(cb, { ...DEFAULT_FILTERS, group: g, acuity: a, gender: 'Male' })?.los.median;
+				if (f != null && m != null) { n++; if (f > m) k++; }
+			}
+		return {
+			homeF: med(filters.group, { dispo: 'Home' }), homeB: med(NON_CARDIAC, { dispo: 'Home' }),
+			admF: med(filters.group, { dispo: 'Admitted' }), admB: med(NON_CARDIAC, { dispo: 'Admitted' }),
+			wk: k, wn: n
+		};
+	});
+
 	// privacy: share of cardiac visits that fall in hidden cells at the most detailed level we show
 	const hiddenShare = $derived.by(() => {
 		if (!cube) return null;
@@ -202,13 +223,13 @@
 				<PatientScene stage={0} kicker="Stage 1 · Triage" title="Triage nurse determines urgency of patient condition" />
 			<StoryScene num="1" kicker="Triage" title="How gender and reported pain affect triage acuity"
 				steps={[
-					`Cardiac visits are much more likely to have a serious acuity (1–2) than non-cardiac visits: <b class="c">${pct(N.acu12F)}</b> to <b class="n">${pct(N.acu12B)}</b>.`,
-					`This pattern is true across gender. Click on the patient group to see how the spider chart changes.`,
-					painText,
-					`Women were more likely than men to report higher pain scores for the same acuity conditions. We can conclude this because the higher pain levels shift right when we switch from women to men.`
+					`<span class="def"><b>Triage acuity</b> is the urgency a nurse gives a patient on arrival, from <b>1</b> (needs care immediately) to <b>5</b> (least urgent).</span>Cardiac visits are much more likely to be triaged as urgent (acuity 1–2) than non-cardiac visits: <b class="c">${pct(N.acu12F)}</b> vs <b class="n">${pct(N.acu12B)}</b>.<span class="km">Key message: cardiac patients are treated as more urgent.</span>`,
+					`This holds for women and for men. <b>Click</b> a gender or a pain band in the Sankey: the dumbbell on the right shows how urgent <i>those</i> patients were — the further apart the two dots, the bigger the difference. Use <b>Pain → Gender</b> to reorder the columns.`,
+					`<span class="def"><b>Pain score</b> is the patient's own rating at triage, from 0 (no pain) to 10 (worst pain).</span>Each bar starts with the most severe pain on the left, so <mark>a longer coloured bar means more pain</mark>. Bars get shorter as acuity goes from 4 to 1, and cardiac bars are shorter than non-cardiac ones.<span class="km">Key message: more urgent, but less pain.</span>`,
+					`Keep scrolling: the same chart now shows <b>men</b>. At every acuity the bars get shorter and the mean (◆) moves left of the women's mean (◇).<span class="km">Key message: at the same urgency, women report more pain than men.</span>`
 				]}>
 				{#snippet graphic(step)}
-					{#if step <= 1}<SankeyRadar cube={cube!} {step} />{:else}<MorphChart cube={cube!} step={step - 2} />{/if}
+					{#if step <= 1}<SankeyDumbbell cube={cube!} {step} />{:else}<MorphChart cube={cube!} step={step - 2} />{/if}
 				{/snippet}
 			</StoryScene>
 		</div>
@@ -218,12 +239,12 @@
 			<PatientScene stage={1} kicker="Stage 2 · ED stay" title="The patient waits, gets tested + monitored during their stay in the ED" />
 			<StoryScene num="2" kicker="ED stay" title="Condition, acuity, and gender's effects on stay length"
 				steps={[
-					`Instead of one bar chart per question, this matrix holds <b>four things at once</b>: heart condition (rows), triage acuity (columns), gender (the two halves of each cell) and median stay (color).`,
-					`The highest acuity (1) patients don't stay the longest. This makes sense because this likely means they are triaged more quickly.`,
-					`Now the color shows the <b>gap between women and men</b>. Purple means women stay longer; orange means men do. Read across a row to see whether the gap holds at every urgency level.`,
-					`<b>Findings</b><br>Women cardiac patients stay longer in 4 of 4 acuity levels.`
+					`<span class="def"><b>ED stay</b> is the time from arriving at the ED to leaving it. The <b>median</b> is the middle value: half of the patients stay shorter, half longer.</span>This matrix holds <b>four things at once</b>: heart condition (rows), triage acuity (columns), gender (♀ upper-left, ♂ lower-right of each cell) and median stay (darker green = longer).<span class="km">Key message: cardiac patients stay longer than non-cardiac patients.</span>`,
+					`Look at the outlined column: the <mark>most urgent patients (acuity 1) do not stay the longest</mark> — they are likely moved on quickly, either into the hospital or to a procedure.`,
+					`Now the colour shows the <b>gap between women and men</b>: purple = women stay longer, orange = men stay longer. The outlined cell is the biggest gap.<span class="km">Key message: in almost every cell, women stay longer.</span>`,
+					`A <b>dumbbell chart</b> makes the two-group comparison direct: one row per group, a purple dot for women and an orange dot for men. Pick an acuity level to check that the gap holds.<span class="km">Key message: women with heart conditions stay longer than men.</span>`
 				]}>
-				{#snippet graphic(step)}<StayMatrix cube={cube!} {step} />{/snippet}
+				{#snippet graphic(step)}{#if step <= 2}<StayMatrix cube={cube!} {step} />{:else}<GenderDumbbell cube={cube!} />{/if}{/snippet}
 			</StoryScene>
 		</div>
 
@@ -233,12 +254,12 @@
 				admitted={pct(N.admF)} home={pct(N.homeF)} />
 			<StoryScene num="3" kicker="Disposition" title="Who spends the extra time?"
 				steps={[
-					admText,
-					homeText,
+					`<span class="def"><b>Disposition</b> is where the patient goes next: <b>admitted</b> to a hospital bed, or <b>sent home</b>. A <b>box</b> holds the middle 50% of stays; the tick is the median.</span>${admText}`,
+					`${homeText}<span class="km">Key message: the extra time for cardiac patients comes from those who are sent home.</span>`,
 					`The bottom plot summarizes the data in a different way. Here every heart condition is one bubble: <b>further right</b> = longer ED stay, <b>higher</b> = more often admitted, <b>bigger</b> = more visits. Select a ED stay window to explore a subsection of the data.`,
 					`Each bubble now splits into <b>women (circle)</b> and <b>men (diamond)</b>, joined by a line. A long line means a big gender gap; hover for both values.`,
 					`Against the non-cardiac baseline, chest pain sits alone in the <b>longer stay, fewer admitted</b> corner, while MI and heart failure are admitted quickly. Click a bubble to follow that condition.`,
-					`Men were more likely than women to be admitted to the hospital when presenting with an MI (87% vs 72%). Chest pain stays the longest in the ED, but only 26% are admitted to the hospital.`
+					`Men were more likely than women to be admitted to the hospital when presenting with an MI (87% vs 72%). Chest pain stays the longest in the ED, but only 26% are admitted to the hospital.<span class="km">Key message: chest pain means a long work-up, then usually home.</span>`
 				]}>
 				{#snippet graphic(step)}
 					<div class="coordinated-views">
@@ -252,7 +273,32 @@
 				{/snippet}
 			</StoryScene>
 		</div>
+
+		<!-- 3D patient glyphs (Sruti's idea): every group as a woman + man figure, camera-based interaction -->
+		<section class="room3d" aria-labelledby="room3d-title">
+			<div class="kicker">The whole journey · 3D</div>
+			<h2 id="room3d-title">Meet the patients</h2>
+			<p>The patient you followed is now a chart. Each figure is one group of real visits: the <b>heart beats</b> at the group's median heart rate, the <b>chest breathes</b> at its breathing rate, the <b>face</b> shows its mean pain, the <b>body colour</b> how many were triaged urgent, and the <b>trail behind</b> how long they stayed. Walk around the room, or click a group to step up to it.</p>
+			<PatientRoom3D cube={cube!} />
+		</section>
 	</div>
+
+	<!-- short summary that ties the three stages together before the reader explores -->
+	{#if SUM}
+	<section class="summary" aria-labelledby="summary-title">
+		<div class="kicker">Summary</div>
+		<h2 id="summary-title">What the patient's journey showed</h2>
+		<div class="sum-grid">
+			<div class="sum-card"><span class="sn">1</span><div class="st">Triage</div><div class="sh">More urgent, but less pain</div>
+				<p><b class="c">{pct(N.acu12F)}</b> of {G} visits are triaged acuity 1–2 vs <b class="n">{pct(N.acu12B)}</b> of non-cardiac visits, yet their mean pain is lower (<b class="c">{fmt1(N.meanF)}</b> vs <b class="n">{fmt1(N.meanB)}</b>). At the same acuity, women report more pain than men.</p></div>
+			<div class="sum-card"><span class="sn">2</span><div class="st">ED stay</div><div class="sh">Longer stays, especially for women</div>
+				<p>Median stay <b class="c">{fmt1(N.losF)} h</b> vs <b class="n">{fmt1(N.losB)} h</b>. Women stay longer than men in <b>{SUM.wk} of {SUM.wn}</b> heart-condition × acuity groups.</p></div>
+			<div class="sum-card"><span class="sn">3</span><div class="st">Disposition</div><div class="sh">The extra time comes from going home</div>
+				<p>Sent home: <b class="c">{fmt1(SUM.homeF)} h</b> vs <b class="n">{fmt1(SUM.homeB)} h</b>. Admitted: <b class="c">{fmt1(SUM.admF)} h</b> vs <b class="n">{fmt1(SUM.admB)} h</b>. Chest pain stays longest but is rarely admitted.</p></div>
+		</div>
+		<p class="sum-next">Now test these patterns yourself ↓</p>
+	</section>
+	{/if}
 
 	<main id="explore" class="explore">
 		<header class="explore-head">
@@ -289,6 +335,7 @@
 			</section>
 		</div>
 
+		<h3 class="sum-end">In short</h3>
 		<section class="takeaways">
 			<div><b>1</b><p>{Gc} visits last about {fmt1(N.gap)} h longer overall{few(N.kAdm) && mostly(N.kHome) ? ' — mostly among patients who are later discharged home' : mostly(N.kAll) ? ', even at the same triage acuity' : ''}.</p></div>
 			<div><b>2</b><p>Severe pain (7–10) is reported in {pct(N.sevF)} of {G} vs {pct(N.sevB)} of non-cardiac visits — averages hide this.</p></div>
@@ -317,7 +364,24 @@
 {/if}
 
 <style>
-	.story { --terms-h: 46px; --stepper-h: 44px; }
+	.story { --terms-h: 46px; --stepper-h: 37px; }
+	.room3d { max-width: 1240px; margin: 0 auto; padding: 8vh 28px 4vh; }
+	.room3d .kicker { font-size: 0.78rem; font-weight: 800; letter-spacing: 0.12em; text-transform: uppercase; color: #2563eb; }
+	.room3d h2 { margin: 4px 0 0; font-size: clamp(1.5rem, 2.6vw, 2.1rem); letter-spacing: -0.025em; }
+	.room3d > p { margin: 8px 0 16px; max-width: 860px; color: #475569; line-height: 1.6; }
+	.summary { max-width: 1240px; margin: 0 auto; padding: 10vh 28px 2vh; }
+	.summary .kicker { font-size: 0.78rem; font-weight: 800; letter-spacing: 0.12em; text-transform: uppercase; color: #2563eb; }
+	.summary h2 { margin: 4px 0 0; font-size: clamp(1.6rem, 3vw, 2.3rem); letter-spacing: -0.025em; }
+	.sum-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; margin-top: 18px; }
+	.sum-card { position: relative; background: #fff; border: 1px solid #e6ebf3; border-radius: 16px; padding: 18px 20px; box-shadow: 0 10px 30px rgba(23, 43, 77, 0.06); }
+	.sum-card .sn { position: absolute; top: 14px; right: 16px; font-size: 2.2rem; font-weight: 800; color: #dbe4f3; line-height: 1; }
+	.sum-card .st { font-size: 0.74rem; font-weight: 800; letter-spacing: 0.1em; text-transform: uppercase; color: #64748b; }
+	.sum-card .sh { font-size: 1.08rem; font-weight: 800; color: #172b4d; margin-top: 4px; background: #fff7d6; display: inline-block; padding: 1px 6px; border-radius: 6px; }
+	.sum-card p { margin: 10px 0 0; font-size: 0.92rem; line-height: 1.55; color: #334155; }
+	.sum-card :global(b.c) { color: #2563eb; } .sum-card :global(b.n) { color: #d9622b; }
+	.sum-next { margin: 16px 0 0; font-weight: 700; color: #2563eb; }
+	.sum-end { margin: 28px 0 8px; font-size: 1.2rem; }
+	@media (max-width: 860px) { .sum-grid { grid-template-columns: 1fr; } }
 	:global(*) { box-sizing: border-box; }
 	:global(html) { scroll-behavior: smooth; }
 	:global(body) {

@@ -24,18 +24,14 @@
 		}))
 	);
 
-	const maxX = $derived(
-		Math.min(
-			48,
-			Math.ceil(
-				Math.max(8, ...rows.flatMap((r) => [r.focus?.los.p90 ?? 0, r.base?.los.p90 ?? 0])) / 2
-			) * 2
-		)
-	);
+	// axis fitted to the data (10th–90th percentile range of the rows shown), not a fixed 0–48 h
+	const vals = $derived(rows.flatMap((r) => [r.focus?.los, r.base?.los]).filter((l) => l && l.median != null) as { p10?: number | null; p90?: number | null }[]);
+	const minX = $derived(Math.max(0, Math.floor(Math.min(...vals.map((l) => l.p10 ?? 0), 99))));
+	const maxX = $derived(Math.min(48, Math.ceil(Math.max(minX + 4, ...vals.map((l) => l.p90 ?? 0)))));
 	const innerW = $derived(Math.max(200, width - margin.left - margin.right));
 	const height = $derived(margin.top + rows.length * rowH + margin.bottom);
-	const x = (v: number) => margin.left + (Math.min(v, maxX) / maxX) * innerW;
-	const ticks = $derived(Array.from({ length: maxX / 2 + 1 }, (_, i) => i * 2).filter((t) => maxX <= 24 || t % 4 === 0));
+	const x = (v: number) => margin.left + ((Math.max(minX, Math.min(v, maxX)) - minX) / (maxX - minX)) * innerW;
+	const ticks = $derived(Array.from({ length: maxX - minX + 1 }, (_, i) => minX + i).filter((t) => (maxX - minX <= 12 ? true : t % 2 === 0)));
 
 	// Dynamic interpretation text - updates with every filter change.
 	const summary = $derived.by(() => {

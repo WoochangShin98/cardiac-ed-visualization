@@ -58,7 +58,8 @@
 
 	let w = $state(700);
 	let h = $state(440);
-	const m = { top: 34, right: 16, bottom: 56, left: 168 };
+	// left margin grows with the longest row label so 'Chest pain / symptoms' is never cut off
+	const m = $derived({ top: 34, right: 16, bottom: 56, left: Math.max(168, Math.max(...groups.map((g) => (g === CARDIAC_ALL ? 11 : g.length))) * 7.6 + 24) });
 	const cw = $derived((w - m.left - m.right) / ACU.length);
 	const rh = $derived(Math.min(80, (h - m.top - m.bottom) / groups.length));
 	const label = (g: string) => (g === CARDIAC_ALL ? 'All cardiac' : g);
@@ -68,11 +69,25 @@
 			.flatMap((r) => r.cells).filter((c) => c.f != null && c.m != null)
 	);
 	const kW = $derived(womenLonger.filter((c) => c.f! > c.m!).length);
+	// annotation targets for the story steps
+	const bigGap = $derived.by(() => {
+		let best: { i: number; j: number; d: number } | null = null;
+		grid.forEach((r, i) => {
+			if (r.g === NON_CARDIAC || r.g === CARDIAC_ALL) return;
+			r.cells.forEach((c, j) => {
+				if (c.f == null || c.m == null) return;
+				const d = c.f - c.m;
+				if (!best || Math.abs(d) > Math.abs(best.d)) best = { i, j, d };
+			});
+		});
+		return best as { i: number; j: number; d: number } | null;
+	});
 </script>
 
 <div class="title">{step <= 1 ? 'Median ED stay: condition × acuity × gender' : 'Gender gap in ED stay (women − men)'}</div>
 <div class="sub">
-	Each cell: <b>upper-left = women</b>, <b>lower-right = men</b>. Hatched = too few visits to show.
+	<span class="cellkey"><svg width="34" height="24" aria-hidden="true"><path d="M1,1 L33,1 L1,23 Z" fill="#c7e9c0" /><path d="M33,1 L33,23 L1,23 Z" fill="#74c476" /><text x="5" y="11" class="sym">♀</text><text x="29" y="21" text-anchor="end" class="sym">♂</text></svg>
+		each cell: <b>♀ women</b> (upper-left) · <b>♂ men</b> (lower-right)</span> · Hatched = too few visits.
 	<span class="legend">
 		{#if step <= 1}
 			{LO} h <span class="bar" style:background={`linear-gradient(90deg, ${seq.join(',')})`}></span> {HI}+ h
@@ -95,7 +110,7 @@
 		{#each grid as r, i}
 			{@const y = m.top + i * rh}
 			<text x={m.left - 12} y={y + rh / 2 + 4} text-anchor="end" class="row"
-				class:sel={filters.group === r.g} style:fill={COND_COLORS[r.g] ?? (r.g === NON_CARDIAC ? '#e87945' : '#2563eb')}>{label(r.g)}</text>
+				class:sel={filters.group === r.g}>{label(r.g)}</text>
 			{#if i === 2}<line x1={m.left - 150} x2={m.left + cw * ACU.length} y1={y} y2={y} stroke="#94a3b8" stroke-dasharray="3 3" />{/if}
 			{#each r.cells as c, j}
 				{@const x = m.left + j * cw + 2}
@@ -113,15 +128,22 @@
 					<rect x={x} y={y + 2} width={cwi} height={rhi} fill="none" stroke="#fff" stroke-width="2" rx="3" />
 					{#if step >= 2 && c.f != null && c.m != null}
 						<text x={x + cwi / 2} y={y + 2 + rhi / 2 + 4} text-anchor="middle" class="gap" class:light={gapDark(c.f - c.m)}>{c.f - c.m >= 0 ? '+' : ''}{fmt1(c.f - c.m)}</text>
-					{:else if step <= 1 && cwi > 110}
-						<text x={x + 8} y={y + 18} class="v" class:light={stayDark(c.f)}>{c.f != null ? fmt1(c.f) : ''}</text>
-						<text x={x + cwi - 8} y={y + rhi - 4} text-anchor="end" class="v" class:light={stayDark(c.m)}>{c.m != null ? fmt1(c.m) : ''}</text>
+					{:else if step <= 1}
+						<text x={x + 6} y={y + 16} class="v" class:light={stayDark(c.f)}>♀{cwi > 90 && c.f != null ? ' ' + fmt1(c.f) : ''}</text>
+						<text x={x + cwi - 6} y={y + rhi - 4} text-anchor="end" class="v" class:light={stayDark(c.m)}>{cwi > 90 && c.m != null ? fmt1(c.m) + ' ' : ''}♂</text>
 					{/if}
 				</g>
 			{/each}
 		{/each}
+		<!-- story annotations: focus on one data point per step -->
+		{#if step === 1}
+			<rect x={m.left} y={m.top} width={cw} height={rh * grid.length} rx="6" class="focus" />
+			<text x={m.left + cw / 2} y={m.top + rh * grid.length + 16} text-anchor="middle" class="callout">Most urgent, yet among the shortest stays</text>
+		{:else if step >= 2 && bigGap}
+			<rect x={m.left + bigGap.j * cw} y={m.top + bigGap.i * rh} width={cw} height={rh} rx="6" class="focus" />
+		{/if}
 		<text x={m.left} y={h - 14} class="foot">
-			{step <= 1 ? 'Darker = longer stay. Hover a cell for both values and the gap.' : `Women stay longer than men in ${kW} of ${womenLonger.length} condition × acuity cells.`}
+			{step <= 1 ? 'Darker = longer stay. Hover a cell for both values and the gap.' : `Women stay longer than men in ${kW} of ${womenLonger.length} condition × acuity cells.${bigGap ? ` Outlined = biggest gap: ${label(grid[bigGap.i].g)}, acuity ${ACU[bigGap.j]} (${bigGap.d >= 0 ? 'women' : 'men'} +${fmt1(Math.abs(bigGap.d))} h).` : ''}`}
 		</text>
 	</svg>
 </div>
@@ -134,10 +156,15 @@
 	.wrap { flex: 1 1 auto; min-height: 0; }
 	svg { display: block; }
 	.col { font-size: 12px; font-weight: 800; fill: #334155; }
-	.row { font-size: 13px; font-weight: 800; }
-	.row.sel { text-decoration: underline; }
+	.row { font-size: 13px; font-weight: 800; fill: #334155; }
+	.row.sel { fill: #2563eb; text-decoration: underline; }
+	.cellkey { display: inline-flex; align-items: center; gap: 6px; }
+	.cellkey svg { display: inline-block; }
+	.sym { font-size: 12px; font-weight: 800; fill: #1e293b; }
+	.focus { fill: none; stroke: #f59e0b; stroke-width: 3.5; pointer-events: none; }
+	.callout { font-size: 12px; font-weight: 800; fill: #b45309; paint-order: stroke; stroke: #fff; stroke-width: 4px; pointer-events: none; }
 	.tri { transition: fill 0.7s ease; }
-	.v { font-size: 11.5px; font-weight: 800; fill: #1e293b; pointer-events: none; }
+	.v { font-size: 12.5px; font-weight: 800; fill: #1e293b; pointer-events: none; }
 	.v.light, .gap.light { fill: #fff; }
 	.gap { font-size: 12px; font-weight: 800; fill: #1e293b; pointer-events: none; }
 	.foot { font-size: 12.5px; font-weight: 700; fill: #334155; }
