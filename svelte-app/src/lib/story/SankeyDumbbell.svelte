@@ -22,9 +22,11 @@
 		{ label: 'Moderate (4–6)', short: 'Moderate', idx: [4, 5, 6] },
 		{ label: 'Severe (7–10)', short: 'Severe', idx: [7, 8, 9, 10] }
 	];
-	const focusName = $derived(filters.group === CARDIAC_ALL ? 'Cardiac' : filters.group);
+	// the triage story always compares ALL cardiac visits with non-cardiac visits,
+	// whatever group was clicked elsewhere on the page (feedback: label it "Cardiac")
+	const focusName = 'Cardiac';
 	const GROUPS = $derived([
-		{ g: filters.group, name: focusName, color: COLORS.focus },
+		{ g: CARDIAC_ALL, name: focusName, color: COLORS.focus },
 		{ g: NON_CARDIAC, name: 'Non-cardiac', color: COLORS.baseline }
 	]);
 	const bandShare = (dist: (number | null)[] | undefined, pi: number) => {
