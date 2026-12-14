@@ -7,6 +7,7 @@
 	import { storyCell } from '#lib/story/story.ts';
 
 	import Hero from '#lib/story/Hero.svelte';
+	import IntroScenes from '#lib/story/IntroScenes.svelte';
 	import StoryScene from '#lib/story/StoryScene.svelte';
 	import GapChart from '#lib/story/GapChart.svelte';
 	import SplitChart from '#lib/story/SplitChart.svelte';
@@ -183,6 +184,7 @@
 {:else if !cube || !N}
 	<p class="status">Loading…</p>
 {:else}
+		<IntroScenes />
 		<Hero total={N.total} cardiac={N.cardiac} />
 
 	<div id="story" class="story">

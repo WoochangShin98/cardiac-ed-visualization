@@ -14,7 +14,7 @@
 	});
 </script>
 
-<header class="hero">
+<header class="hero" id="title">
 	<div class="glow" aria-hidden="true"></div>
 	<div class="inner">
 		<div class="eyebrow">CSCI 5609 · The Outliers · Woochang Shin, Sruti Paladugu, Ananya Nair</div>

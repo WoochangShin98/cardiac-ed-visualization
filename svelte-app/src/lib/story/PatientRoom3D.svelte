@@ -306,7 +306,7 @@
 			const { gi, sex } = o.userData;
 			const d = data[gi], s: G = sex === 'f' ? d.f : d.m;
 			showTip(e, [
-				`${label(d.g)} · ${sex === 'f' ? 'women' : 'men'}`,
+				`${label(d.g)} · ${sex === 'f' ? 'female' : 'male'}`,
 				`♥ Heart rate ${s.hr ?? '–'} bpm · breathing ${s.rr ?? '–'} /min`,
 				`Pain ${fmt1(s.pain)} / 10 · urgent ${s.urgent != null ? pct(s.urgent) : '–'}`,
 				`ED stay ${fmt1(s.stay)} h · admitted ${s.adm != null ? pct(s.adm) : '–'}`,
@@ -374,13 +374,13 @@
 <div class="card">
 	<div class="head">
 		<div>
-			<div class="title">Meet the patients in 3D: one woman and one man per group</div>
+			<div class="title">Meet the patients in 3D: one female and one male per group</div>
 			<div class="legend">
 				<span><b>♥ Heart beat</b> = heart rate</span>
 				<span><b>Chest</b> = breathing rate</span>
 				<span><b>Mouth</b> = pain (smile 0 → frown 10)</span>
 				<span><b>Body colour</b> = % urgent (acuity 1–2) <i class="ramp"></i></span>
-				<span><b>Trail behind</b> = median ED stay <i class="k" style:background="#5e3c99"></i>women <i class="k" style:background="#e66101"></i>men</span>
+				<span><b>Trail behind</b> = median ED stay <i class="k" style:background="#5e3c99"></i>female <i class="k" style:background="#e66101"></i>male</span>
 			</div>
 		</div>
 		<div class="seg" role="group" aria-label="Camera">
@@ -405,7 +405,7 @@
 			{#if cur}
 				<div class="dh">{label(cur.g)} <span>vs non-cardiac</span></div>
 				<table>
-					<thead><tr><th></th><th>Women</th><th>Men</th><th class="b">Non-c. W / M</th></tr></thead>
+					<thead><tr><th></th><th>Female</th><th>Male</th><th class="b">Non-c. F / M</th></tr></thead>
 					<tbody>
 						<tr><th>♥ Heart rate</th><td>{cur.f.hr ?? '–'}</td><td>{cur.m.hr ?? '–'}</td><td class="b">{base.f.hr ?? '–'} / {base.m.hr ?? '–'}</td></tr>
 						<tr><th>Breathing</th><td>{cur.f.rr ?? '–'}</td><td>{cur.m.rr ?? '–'}</td><td class="b">{base.f.rr ?? '–'} / {base.m.rr ?? '–'}</td></tr>
