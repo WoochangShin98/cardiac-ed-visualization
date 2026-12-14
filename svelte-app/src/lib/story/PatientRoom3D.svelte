@@ -17,6 +17,7 @@
 	import { ALL, NON_CARDIAC, CARDIAC_ALL, fmt1, pct, getCell, DEFAULT_FILTERS, type Cube } from '#lib/cube.ts';
 	import { showTip, hideTip } from '#lib/tooltip.svelte.ts';
 	import { reduceMotion } from './story.ts';
+	import { startHands, ACTION_LABEL, type HandAction } from './handGestures.ts';
 
 	let { cube }: { cube: Cube } = $props();
 
@@ -53,7 +54,73 @@
 	let view = $state<'overview' | 'faces' | 'top' | 'focus'>('overview');
 	let host: HTMLDivElement;
 	let failed = $state(false);
-	let api: { view: (v: 'overview' | 'faces' | 'top') => void; focus: (i: number) => void; mark: () => void } | null = null;
+	let api: {
+		view: (v: 'overview' | 'faces' | 'top') => void;
+		focus: (i: number) => void;
+		mark: () => void;
+		walk: (i: number, yaw: number) => void;
+		talk: (i: number | null) => void;
+	} | null = null;
+
+	// ---------- ER walk-through (doctor's view), driven by hand gestures or the keyboard ----------
+	let walkIdx = $state<number | null>(null);
+	let yawStep = 0;
+	let talking = $state(false);
+	let camState = $state<'off' | 'loading' | 'on' | 'error'>('off');
+	let camErr = $state('');
+	let seen = $state<HandAction | null>(null);
+	let lastAct = $state<HandAction | null>(null);
+	let video: HTMLVideoElement;
+	let stopHands: (() => void) | null = null;
+
+	function act(a: HandAction) {
+		lastAct = a;
+		const n = data.length;
+		if (a === 'exit') {
+			walkIdx = null; talking = false; yawStep = 0;
+			api?.talk(null);
+			api?.view('overview');
+			return;
+		}
+		if (walkIdx == null) {
+			const i = data.findIndex((d) => d.g === chosen);
+			walkIdx = i >= 0 ? i : 1;
+			yawStep = 0;
+		} else if (a === 'left') { walkIdx = Math.max(0, walkIdx - 1); yawStep = 0; }
+		else if (a === 'right') { walkIdx = Math.min(n - 1, walkIdx + 1); yawStep = 0; }
+		else if (a === 'turnLeft') yawStep = Math.max(-2, yawStep - 1);
+		else if (a === 'turnRight') yawStep = Math.min(2, yawStep + 1);
+		if (a === 'talk') talking = !talking;
+		else if (a === 'left' || a === 'right') talking = false;
+		chosen = data[walkIdx].g;
+		api?.walk(walkIdx, yawStep * 0.6);
+		api?.talk(talking ? walkIdx : null);
+	}
+
+	async function toggleCam() {
+		if (camState === 'on' || camState === 'loading') {
+			stopHands?.(); stopHands = null; camState = 'off'; seen = null;
+			return;
+		}
+		camState = 'loading'; camErr = '';
+		try {
+			stopHands = await startHands(video, act, (x) => (seen = x));
+			camState = 'on';
+			if (walkIdx == null) enterWalk(); // step into the ER in front of the current group
+		} catch (e) {
+			stopHands?.(); stopHands = null;
+			camState = 'error';
+			camErr = (e as Error)?.name === 'NotAllowedError' ? 'Camera permission was blocked. Use the buttons or keys instead.' : 'Could not start the camera. Use the buttons or keys instead.';
+		}
+	}
+	function enterWalk() {
+		const i = data.findIndex((d) => d.g === chosen);
+		walkIdx = i >= 0 ? i : 1;
+		yawStep = 0;
+		chosen = data[walkIdx].g;
+		api?.walk(walkIdx, 0);
+	}
+	const leaveWalk = () => { walkIdx = null; talking = false; yawStep = 0; api?.talk(null); };
 
 	$effect(() => {
 		chosen;
@@ -131,6 +198,26 @@
 			o.position.set(rightX + 0.5, 0, z);
 			scene.add(o);
 			ticks.push(o);
+		}
+
+		// the ER: back wall with a sign, curtains between the bays
+		const wall = new THREE.Mesh(new THREE.PlaneGeometry(nG * GW + 1, 3.2), new THREE.MeshStandardMaterial({ color: 0xe6edf6 }));
+		wall.position.set(0, 1.6, backZ - 0.6);
+		scene.add(wall);
+		const sign = tag('EMERGENCY DEPARTMENT', 'ersign');
+		sign.position.set(0, 2.9, backZ - 0.55);
+		scene.add(sign);
+		const curtainMat = new THREE.MeshStandardMaterial({ color: 0x9cc3e6, transparent: true, opacity: 0.35, side: THREE.DoubleSide, depthWrite: false });
+		const railMat = new THREE.MeshStandardMaterial({ color: 0x94a3b8 });
+		for (let i = 0; i < nG - 1; i++) {
+			const cx = xOf(i) + GW / 2;
+			const c = new THREE.Mesh(new THREE.PlaneGeometry(2.2, 1.9), curtainMat);
+			c.rotation.y = Math.PI / 2;
+			c.position.set(cx, 1.15, -0.9);
+			scene.add(c);
+			const rail = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.03, 2.2), railMat);
+			rail.position.set(cx, 2.12, -0.9);
+			scene.add(rail);
 		}
 
 		// shared geometries
@@ -320,6 +407,7 @@
 			const o = pick(e);
 			if (!o) return;
 			const gi = o.userData.gi as number;
+			leaveWalk();
 			chosen = data[gi].g;
 			api?.focus(gi);
 		};
@@ -347,8 +435,23 @@
 				const x = xOf(gi);
 				flyTo(new THREE.Vector3(x + 1.4, 2.4, 5.4), new THREE.Vector3(x, 1.1, -0.8));
 			},
-			mark: () => rings.forEach((r, i) => (r.userData.on = data[i].g === chosen))
+			mark: () => rings.forEach((r, i) => (r.userData.on = data[i].g === chosen)),
+			walk: (i, yaw) => {
+				view = 'focus';
+				ticks.forEach((o) => (o.visible = false));
+				const x = xOf(i), R = 4.8;
+				flyTo(new THREE.Vector3(x + Math.sin(yaw) * R, 1.75, Math.cos(yaw) * R - 0.3), new THREE.Vector3(x, 1.15, -0.3));
+			},
+			talk: () => {}
 		};
+		// keyboard fallback for the walk-through
+		const onKey = (e: KeyboardEvent) => {
+			if (!visible || (e.target as HTMLElement)?.closest?.('input, textarea, select')) return;
+			const k = e.key.toLowerCase();
+			const map: Record<string, HandAction> = { arrowleft: 'left', arrowright: 'right', a: 'turnLeft', d: 'turnRight', t: 'talk', escape: 'exit' };
+			if (map[k]) { e.preventDefault(); act(map[k]); }
+		};
+		window.addEventListener('keydown', onKey);
 		api.mark();
 		frame();
 
@@ -360,11 +463,14 @@
 			controls.dispose();
 			renderer.dispose();
 			hideTip();
+			window.removeEventListener('keydown', onKey);
+			stopHands?.();
 			api = null;
 		};
 	});
 
 	const pick = (g: string) => {
+		leaveWalk();
 		chosen = g;
 		const i = data.findIndex((d) => d.g === g);
 		api?.focus(i);
@@ -374,7 +480,7 @@
 <div class="card">
 	<div class="head">
 		<div>
-			<div class="title">Meet the patients in 3D: one female and one male per group</div>
+			<div class="title">Step into the ER: one female and one male patient per bay</div>
 			<div class="legend">
 				<span><b>♥ Heart beat</b> = heart rate</span>
 				<span><b>Chest</b> = breathing rate</span>
@@ -385,7 +491,7 @@
 		</div>
 		<div class="seg" role="group" aria-label="Camera">
 			{#each [['overview', 'Overview'], ['faces', 'Faces'], ['top', 'Top: stay']] as [v, l]}
-				<button class:on={view === v} onclick={() => api?.view(v as 'overview' | 'faces' | 'top')}>{l}</button>
+				<button class:on={view === v} onclick={() => { leaveWalk(); api?.view(v as 'overview' | 'faces' | 'top'); }}>{l}</button>
 			{/each}
 		</div>
 	</div>
@@ -393,6 +499,23 @@
 	<div class="layout">
 		<div class="stage3d" bind:this={host}>
 			{#if failed}<p class="fallback">3D is not available in this browser.</p>{/if}
+			{#if walkIdx != null}
+				<div class="doc">🩺 Doctor's view · in front of <b>{short(data[walkIdx].g)}</b>{#if lastAct} · last: {ACTION_LABEL[lastAct]}{/if}</div>
+			{/if}
+ 			{#if walkIdx != null && talking}
+				{@const d = data[walkIdx]}
+				<div class="bubble" role="status">
+					<div class="bt">💬 {label(d.g)}</div>
+					{#each [['♀ Female', d.f], ['♂ Male', d.m]] as [who, x]}
+						{@const g = x as G}
+						<div><b>{who}:</b> "My pain is {fmt1(g.pain)}/10, my heart beats {g.hr ?? '–'} bpm. I stayed {fmt1(g.stay)} h, and {g.adm != null ? pct(g.adm) : '–'} of us were admitted."</div>
+					{/each}
+				</div>
+			{/if}
+			<div class="cambox" class:show={camState === 'on' || camState === 'loading'}>
+				<video bind:this={video} class="cam" muted playsinline aria-label="Your webcam (processed on this computer only)"></video>
+				<div class="seen">{camState === 'loading' ? 'Starting camera…' : seen ? ACTION_LABEL[seen] : 'Show a gesture'}</div>
+			</div>
 			<div class="hint" aria-hidden="true">Drag to walk around · scroll to zoom · hover a patient · click to walk up to a group</div>
 		</div>
 
@@ -418,13 +541,31 @@
 						<tr><th>Admitted</th><td>{cur.f.adm != null ? pct(cur.f.adm) : '–'}</td><td>{cur.m.adm != null ? pct(cur.m.adm) : '–'}</td><td class="b">{base.f.adm != null ? pct(base.f.adm) : '–'} / {base.m.adm != null ? pct(base.m.adm) : '–'}</td></tr>
 					</tbody>
 				</table>
-				<button class="back" onclick={() => { chosen = null; api?.view('overview'); }}>← Back to overview</button>
+				<button class="back" onclick={() => { leaveWalk(); chosen = null; api?.view('overview'); }}>← Back to overview</button>
 			{:else}
 				<p class="pickme">Pick a group (or click a patient) and the camera walks up to it. Try <b>Myocardial infarction</b>: darker red bodies (more urgent), yet a calmer face than the non-cardiac pair.</p>
 				<p class="pickme">Switch to <b>Top: stay</b> and the trails become a bar chart of ED stay.</p>
 			{/if}
 		</aside>
 	</div>
+		<div class="walkbar">
+		<button class="cambtn" class:on={camState === 'on'} onclick={toggleCam}>
+			{camState === 'on' ? '■ Stop camera' : camState === 'loading' ? 'Starting…' : '📷 Walk the ER with hand gestures'}
+		</button>
+		<div class="gest">
+			<span>✋ talk</span><span>👈 👉 move</span><span>✌️ turn left</span><span>👍 turn right</span><span>✊ step back</span>
+		</div>
+		<div class="pad" role="group" aria-label="Walk without a camera">
+			<button onclick={() => act('left')} title="Move left (←)">◀</button>
+			<button onclick={() => act('turnLeft')} title="Turn left (A)">⟲</button>
+			<button onclick={() => act('talk')} title="Talk (T)">💬</button>
+			<button onclick={() => act('turnRight')} title="Turn right (D)">⟳</button>
+			<button onclick={() => act('right')} title="Move right (→)">▶</button>
+			<button onclick={() => act('exit')} title="Step back (Esc)">✕</button>
+		</div>
+		<div class="note">{camErr || 'No camera? Use ← → to move, A / D to turn, T to talk, Esc to step back. Video stays on your computer.'}</div>
+	</div>
+
 </div>
 
 <style>
@@ -447,6 +588,22 @@
 	.stage3d :global(.grp.base) { color: #64748b; }
 	.hint { position: absolute; left: 12px; bottom: 10px; font-size: 0.72rem; color: #64748b; background: rgba(255, 255, 255, 0.85); padding: 3px 8px; border-radius: 999px; pointer-events: none; }
 	.fallback { padding: 24px; color: #64748b; }
+	.stage3d :global(.ersign) { font-size: 13px; font-weight: 900; letter-spacing: 0.12em; color: #fff; background: #b91c1c; padding: 4px 12px; border-radius: 6px; white-space: nowrap; }
+	.bubble { position: absolute; z-index: 5; left: 12px; bottom: 36px; max-width: min(440px, calc(100% - 24px)); font-size: 0.8rem; line-height: 1.5; color: #172b4d; background: #fff; border: 2px solid #172b4d; border-radius: 14px; padding: 8px 12px; box-shadow: 0 6px 18px rgba(23, 43, 77, 0.18); }
+	.bubble .bt { font-weight: 800; margin-bottom: 2px; }
+	.doc { position: absolute; z-index: 5; left: 12px; top: 10px; font-size: 0.78rem; color: #172b4d; background: rgba(255, 255, 255, 0.92); border: 1px solid #cbd5e1; padding: 4px 10px; border-radius: 999px; }
+	.cambox { position: absolute; z-index: 5; right: 10px; top: 10px; width: 168px; display: none; border-radius: 10px; overflow: hidden; border: 2px solid #172b4d; background: #000; }
+	.cambox.show { display: block; }
+	.cam { display: block; width: 100%; transform: scaleX(-1); }
+	.seen { font-size: 0.72rem; font-weight: 700; color: #fff; background: #172b4d; padding: 3px 8px; text-align: center; }
+	.walkbar { margin-top: 10px; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; font-size: 0.78rem; color: #475569; }
+	.cambtn { font: inherit; font-size: 0.82rem; font-weight: 800; border: 0; background: #2563eb; color: #fff; border-radius: 999px; padding: 7px 14px; cursor: pointer; }
+	.cambtn.on { background: #b91c1c; }
+	.gest { display: flex; flex-wrap: wrap; gap: 4px 10px; }
+	.gest span { background: #f1f5f9; border-radius: 6px; padding: 2px 7px; }
+	.pad { display: inline-flex; gap: 4px; }
+	.pad button { font: inherit; font-size: 0.85rem; width: 32px; height: 30px; border: 1px solid #cbd5e1; background: #fff; border-radius: 8px; cursor: pointer; }
+	.note { flex-basis: 100%; color: #64748b; }
 	.detail { font-size: 0.84rem; color: #334155; }
 	.chips { display: flex; flex-wrap: wrap; gap: 6px; }
 	.chips button { font: inherit; font-size: 0.76rem; font-weight: 700; border: 1px solid #cbd5e1; background: #fff; color: #334155; border-radius: 999px; padding: 4px 10px; cursor: pointer; }

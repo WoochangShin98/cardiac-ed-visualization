@@ -276,13 +276,6 @@
 			</StoryScene>
 		</div>
 
-		<!-- 3D patient glyphs (Sruti's idea): every group as a woman + man figure, camera-based interaction -->
-		<section class="room3d" aria-labelledby="room3d-title">
-			<div class="kicker">The whole journey · 3D</div>
-			<h2 id="room3d-title">Meet the patients</h2>
-			<p>The patient you followed is now a chart. Each figure is one group of real visits: the <b>heart beats</b> at the group's median heart rate, the <b>chest breathes</b> at its breathing rate, the <b>face</b> shows its mean pain, the <b>body colour</b> how many were triaged urgent, and the <b>trail behind</b> how long they stayed. Walk around the room, or click a group to step up to it.</p>
-			<PatientRoom3D cube={cube!} />
-		</section>
 	</div>
 
 	<!-- short summary that ties the three stages together before the reader explores -->
@@ -298,9 +291,17 @@
 			<div class="sum-card"><span class="sn">3</span><div class="st">Disposition</div><div class="sh">The extra time comes from going home</div>
 				<p>Sent home: <b class="c">{fmt1(SUM.homeF)} h</b> vs <b class="n">{fmt1(SUM.homeB)} h</b>. Admitted: <b class="c">{fmt1(SUM.admF)} h</b> vs <b class="n">{fmt1(SUM.admB)} h</b>. Chest pain stays longest but is rarely admitted.</p></div>
 		</div>
-		<p class="sum-next">Now test these patterns yourself ↓</p>
+		<p class="sum-next">Now step into the ER yourself ↓</p>
 	</section>
 	{/if}
+
+		<!-- 3D patient glyphs (Sruti's idea): every group as a woman + man figure, camera-based interaction -->
+	<section class="room3d" aria-labelledby="room3d-title">
+		<div class="kicker">Finale · 3D + your camera</div>
+		<h2 id="room3d-title">Step into the ER</h2>
+		<p>Now see the whole ER at once, from the doctor's point of view. Each figure is one group of real visits: the <b>heart beats</b> at the group's median heart rate, the <b>chest breathes</b> at its breathing rate, the <b>face</b> shows its mean pain, the <b>body colour</b> how many were triaged urgent, and the <b>trail behind</b> how long they stayed. Turn on your camera and use <b>hand gestures</b> to walk between the bays and talk to the patients (or use the arrow keys).</p>
+		<PatientRoom3D cube={cube!} />
+	</section>
 
 	<main id="explore" class="explore">
 		<header class="explore-head">
