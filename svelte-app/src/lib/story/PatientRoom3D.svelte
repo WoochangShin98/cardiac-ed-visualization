@@ -1,11 +1,13 @@
 <!--
   3D patient room: Sruti's patient glyph idea, stood up in three dimensions.
   One woman + one man figure per patient group (aggregated cube only, nothing patient-level).
+  Purpose: walk through an ED and compare female vs male cardiac patients, condition by condition.
     heart beat speed   = median heart rate at triage   (one beat every 60 / bpm seconds)
-    chest breathing    = median respiratory rate       (one breath every 60 / rate seconds)
-    mouth              = mean reported pain (0 = smile ... 10 = deep frown)
-    body colour        = share triaged urgent (acuity 1-2): darker red = more urgent
-    trail behind feet  = median ED stay (hours): the longer the trail, the longer the stay
+    heart colour       = median triage acuity (grouped median, 1 = most urgent): darker red = more urgent
+    mouth              = median reported pain (0 = smile ... 10 = deep frown)
+    IV bag             = % admitted to the hospital, filled like a phone battery with the % written inside
+    pants colour       = median ED stay (light → dark green, same hue as the stay matrix)
+    trail behind feet  = median ED stay again, so the top view reads as a bar chart
   Camera: drag to orbit, scroll to zoom, presets (Overview / Faces / Top = stay bar chart),
   click a figure and the camera walks up to that group.
 -->
@@ -19,28 +21,39 @@
 	import { reduceMotion } from './story.ts';
 	import { startHands, ACTION_LABEL, type HandAction } from './handGestures.ts';
 
-	let { cube }: { cube: Cube } = $props();
+	// tour: scroll step from the story (0 overview … 5 trail, 6 = free exploring); null = free from the start
+	let { cube, tour = null }: { cube: Cube; tour?: number | null } = $props();
+	const MODES = ['overview', 'heart', 'acuity', 'face', 'admit', 'stay', 'free'] as const;
+	type Mode = (typeof MODES)[number];
+	const mode = $derived<Mode>(tour == null ? 'free' : MODES[Math.max(0, Math.min(MODES.length - 1, tour))]);
+	const free = $derived(mode === 'free');
+	const embedded = $derived(tour != null); // inside a StoryScene: fill the sticky panel, no side table
 
 	const label = (g: string) => (g === CARDIAC_ALL ? 'All cardiac' : g === 'MI / ischemia' ? 'Myocardial infarction (MI)' : g);
 	const short = (g: string) =>
 		g === CARDIAC_ALL ? 'All cardiac' : g.replace(' / ischemia', '').replace(' / symptoms', '').replace('Other cardiovascular', 'Other CV');
 
-	type G = { hr: number | null; rr: number | null; pain: number | null; urgent: number | null; stay: number | null; adm: number | null };
+	type G = { hr: number | null; acu: number | null; pain: number | null; stay: number | null; adm: number | null };
+	/** Grouped (interpolated) median of the acuity levels 1-5, so close groups are not all rounded to "2". */
+	const medianAcuity = (counts: number[]) => {
+		const tot = counts.reduce((a, b) => a + b, 0);
+		if (!tot) return null;
+		let cum = 0;
+		for (let i = 0; i < counts.length; i++) {
+			if (counts[i] && cum + counts[i] >= tot / 2) return i + 1 - 0.5 + (tot / 2 - cum) / counts[i];
+			cum += counts[i];
+		}
+		return null;
+	};
 	const stats = (g: string, s: string): G => {
 		const c = getCell(cube, { ...DEFAULT_FILTERS, group: g, gender: s });
-		let u = 0, t = 0;
-		for (const a of ['1', '2', '3', '4', '5']) {
-			const n = getCell(cube, { ...DEFAULT_FILTERS, group: g, gender: s, acuity: a })?.n ?? 0;
-			t += n;
-			if (a === '1' || a === '2') u += n;
-		}
+		const counts = ['1', '2', '3', '4', '5'].map((a) => getCell(cube, { ...DEFAULT_FILTERS, group: g, gender: s, acuity: a })?.n ?? 0);
 		const d = c?.dispo.map((v) => v ?? 0) ?? [];
 		const dt = d.reduce((x, y) => x + y, 0);
 		return {
 			hr: c?.vitals?.heartrate?.median ?? null,
-			rr: c?.vitals?.resprate?.median ?? null,
-			pain: c?.pain.mean ?? null,
-			urgent: t ? u / t : null,
+			acu: medianAcuity(counts),
+			pain: c?.pain.median ?? null,
 			stay: c?.los.median ?? null,
 			adm: dt ? d[0] / dt : null
 		};
@@ -59,6 +72,7 @@
 		focus: (i: number) => void;
 		mark: () => void;
 		walk: (i: number, yaw: number) => void;
+		tour: (m: Mode) => void;
 		talk: (i: number | null) => void;
 	} | null = null;
 
@@ -126,15 +140,30 @@
 		chosen;
 		api?.mark();
 	});
+	$effect(() => {
+		const m = mode;
+		if (m !== 'free') leaveWalk();
+		api?.tour(m);
+	});
 
 	// visual mappings (same as the 2D glyph)
-	const urgentRGB = (u: number | null) => {
-		if (u == null) return new THREE.Color('#cbd5e1');
-		const t = Math.max(0, Math.min(1, (u - 0.2) / 0.6)); // 20% -> light, 80% -> dark
+	const urgentRGB = (acu: number | null) => {
+		if (acu == null) return new THREE.Color('#cbd5e1');
+		const t = Math.max(0, Math.min(1, (2.6 - acu) / 0.9)); // median acuity 2.6+ -> light pink, 1.7 -> dark red
 		const a = [254, 224, 210], b = [165, 15, 21];
 		return new THREE.Color(`rgb(${a.map((v, i) => Math.round(v + (b[i] - v) * t)).join(',')})`);
 	};
 	const urgentCSS = (u: number | null) => '#' + urgentRGB(u).getHexString();
+	// pants: median ED stay on the stay-matrix greens (4 h light → 7.5 h dark)
+	const STAY_LO = 4, STAY_HI = 7.5;
+	const GREENS = ['#f7fcf5', '#c7e9c0', '#74c476', '#238b45', '#00441b'];
+	const stayRGB = (h: number | null) => {
+		if (h == null) return new THREE.Color('#cbd5e1');
+		const t = Math.max(0, Math.min(1, (h - STAY_LO) / (STAY_HI - STAY_LO))) * (GREENS.length - 1);
+		const i = Math.min(GREENS.length - 2, Math.floor(t));
+		return new THREE.Color(GREENS[i]).lerp(new THREE.Color(GREENS[i + 1]), t - i);
+	};
+	const stayCSS = (h: number | null) => '#' + stayRGB(h).getHexString();
 	const STAY_SCALE = 0.55; // scene units per hour of stay
 
 	onMount(() => {
@@ -168,7 +197,7 @@
 		scene.add(sun);
 
 		// layout: groups along x, woman left / man right, trails run back (-z)
-		const GW = 2.3, PAIR = 0.48;
+		const GW = 2.3, PAIR = 0.6;
 		const nG = data.length;
 		const xOf = (i: number) => (i - (nG - 1) / 2) * GW;
 		const maxStay = 9;
@@ -227,6 +256,7 @@
 		const manBody = new THREE.CapsuleGeometry(0.23, 0.42, 6, 16);
 		const headGeo = new THREE.SphereGeometry(0.22, 24, 18);
 		const eyeGeo = new THREE.SphereGeometry(0.026, 8, 8);
+		const browGeo = new THREE.BoxGeometry(0.07, 0.013, 0.012);
 		const heartShape = new THREE.Shape();
 		heartShape.moveTo(0, -0.1);
 		heartShape.bezierCurveTo(-0.13, -0.02, -0.12, 0.09, -0.05, 0.09);
@@ -235,14 +265,22 @@
 		heartShape.bezierCurveTo(0.12, 0.09, 0.13, -0.02, 0, -0.1);
 		const heartGeo = new THREE.ExtrudeGeometry(heartShape, { depth: 0.03, bevelEnabled: false });
 		const skin = new THREE.MeshStandardMaterial({ color: 0xf1c7a3, roughness: 0.8 });
-		const legMat = new THREE.MeshStandardMaterial({ color: 0x1e3a8a });
 		const dark = new THREE.MeshStandardMaterial({ color: 0x1e293b });
 		const hairF = new THREE.MeshStandardMaterial({ color: 0x4b3621 });
 		const hairM = new THREE.MeshStandardMaterial({ color: 0x2b1d12 });
-		const heartMat = new THREE.MeshStandardMaterial({ color: 0xffffff, emissive: 0xffffff, emissiveIntensity: 0.25 });
 		const trackMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0 });
+		const BAG_H = 0.5;
+		const poleGeo = new THREE.CylinderGeometry(0.012, 0.012, 2.1, 8);
+		const poleMat = new THREE.MeshStandardMaterial({ color: 0x94a3b8 });
+		const bagGeo = new THREE.BoxGeometry(0.24, BAG_H, 0.08);
+		const bagMat = new THREE.MeshBasicMaterial({ color: 0xf8fafc, transparent: true, opacity: 0.55, depthWrite: false });
+		const bagEdge = new THREE.EdgesGeometry(bagGeo);
+		const bagEdgeMat = new THREE.LineBasicMaterial({ color: 0x334155 });
+		const bagFillGeo = new THREE.BoxGeometry(0.21, BAG_H - 0.02, 0.06);
+		bagFillGeo.translate(0, (BAG_H - 0.02) / 2, 0); // grows up from the bottom of the bag
+		const fluidMat = new THREE.MeshBasicMaterial({ color: 0x1d4ed8 });
 
-		type Fig = { root: THREE.Group; chest: THREE.Group; heart: THREE.Mesh; s: G; gi: number; sex: 'f' | 'm'; phase: number; pick: THREE.Object3D[] };
+		type Fig = { root: THREE.Group; chest: THREE.Group; heart: THREE.Mesh; s: G; gi: number; sex: 'f' | 'm'; phase: number; pick: THREE.Object3D[]; val: CSS2DObject; trailEnd: number };
 		const figs: Fig[] = [];
 		const rings: THREE.Mesh[] = [];
 
@@ -260,22 +298,38 @@
 					return m;
 				};
 				// legs
-				const l1 = add(new THREE.Mesh(legGeo, legMat)); l1.position.x = -0.1;
-				const l2 = add(new THREE.Mesh(legGeo, legMat)); l2.position.x = 0.1;
-				// chest (breathes)
+				// pants colour = median ED stay
+				const pantsMat = new THREE.MeshStandardMaterial({ color: stayRGB(s.stay), roughness: 0.7 });
+				const l1 = add(new THREE.Mesh(legGeo, pantsMat)); l1.position.x = -0.1;
+				const l2 = add(new THREE.Mesh(legGeo, pantsMat)); l2.position.x = 0.1;
+				// chest
 				const chest = new THREE.Group();
 				chest.position.y = 1.1;
 				root.add(chest);
-				const bodyMat = new THREE.MeshStandardMaterial({ color: urgentRGB(s.urgent), roughness: 0.65 });
+				// shirt = sex only (pink = female, light blue = male), kept light so the heart colour stands out
+				const bodyMat = new THREE.MeshStandardMaterial({ color: sex === 'f' ? 0xf7c6d9 : 0xb7d4f0, roughness: 0.75 });
 				add(new THREE.Mesh(sex === 'f' ? womanBody : manBody, bodyMat), chest);
 				// heart (beats) on the front of the chest
-				const heart = add(new THREE.Mesh(heartGeo, heartMat), chest);
+				// heart colour = median acuity, beat speed = median heart rate
+				const hc = urgentRGB(s.acu);
+				const heart = add(new THREE.Mesh(heartGeo, new THREE.MeshStandardMaterial({ color: hc, emissive: hc, emissiveIntensity: 0.2 })), chest);
 				heart.position.set(0, 0.08, sex === 'f' ? 0.25 : 0.235);
 				// head + face
 				const head = add(new THREE.Mesh(headGeo, skin));
 				head.position.y = 1.78;
-				const e1 = new THREE.Mesh(eyeGeo, dark); e1.position.set(-0.075, 1.82, 0.2); root.add(e1);
-				const e2 = new THREE.Mesh(eyeGeo, dark); e2.position.set(0.075, 1.82, 0.2); root.add(e2);
+				// eyes and brows also follow pain: round eyes + relaxed brows at 0,
+				// squinted "-_-" eyes + brows pulled down toward the middle at 10
+				const pk = Math.max(0, Math.min(1, (s.pain ?? 0) / 10));
+				for (const dir of [-1, 1]) {
+					const eye = new THREE.Mesh(eyeGeo, dark);
+					eye.position.set(dir * 0.075, 1.82, 0.2);
+					eye.scale.set(1 + 0.5 * pk, 1 - 0.75 * pk, 1);
+					root.add(eye);
+					const brow = new THREE.Mesh(browGeo, dark);
+					brow.position.set(dir * 0.078, 1.875 - 0.012 * pk, 0.205);
+					brow.rotation.z = dir * 0.55 * pk; // inner ends drop as pain rises
+					root.add(brow);
+				}
 				// mouth: smile (pain 0) -> frown (pain 10)
 				const bend = s.pain == null ? 0 : 0.06 - (s.pain / 10) * 0.12;
 				const curve = new THREE.QuadraticBezierCurve3(
@@ -296,6 +350,33 @@
 					h.rotation.x = -0.25;
 					root.add(h);
 				}
+				// one IV pole between the pair (T-bar), each patient's bag hangs on their side;
+				// the bag's fill = % admitted to the hospital
+				const toward = sex === 'f' ? 1 : -1; // direction of the bay centre
+				const bx = toward * (PAIR - 0.16);
+				if (sex === 'f') {
+					const pole = new THREE.Mesh(poleGeo, poleMat);
+					pole.position.set(PAIR, 1.05, -0.12);
+					root.add(pole);
+					const bar = new THREE.Mesh(new THREE.BoxGeometry(0.44, 0.02, 0.02), poleMat);
+					bar.position.set(PAIR, 2.08, -0.12);
+					root.add(bar);
+				}
+				const bagShell = add(new THREE.Mesh(bagGeo, bagMat));
+				bagShell.position.set(bx, 1.78, 0.02);
+				const edges = new THREE.LineSegments(bagEdge, bagEdgeMat);
+				edges.position.copy(bagShell.position);
+				root.add(edges);
+				const fill = Math.max(0.02, s.adm ?? 0);
+				const bagFill = add(new THREE.Mesh(bagFillGeo, fluidMat));
+				bagFill.scale.y = fill;
+				bagFill.position.set(bx, 1.78 - BAG_H / 2, 0.02);
+				const bp = document.createElement('div');
+				bp.className = 'bagpct';
+				bp.textContent = s.adm != null ? pct(s.adm) : '–';
+				const bpo = new CSS2DObject(bp);
+				bpo.position.set(bx, 1.78, 0.08);
+				root.add(bpo);
 				// stay trail behind the feet
 				const track = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.02, maxStay * STAY_SCALE), trackMat);
 				track.position.set(0, 0.01, -(maxStay * STAY_SCALE) / 2 - 0.25);
@@ -307,7 +388,14 @@
 					);
 					trail.position.set(0, 0.04, -len / 2 - 0.25);
 				}
-				figs.push({ root, chest, heart, s, gi, sex, phase: Math.random() * 6, pick });
+				// value label used by the guided tour (shows what the highlighted cue means, in numbers)
+				const vd = document.createElement('div');
+				vd.className = 'val ' + sex;
+				const val = new CSS2DObject(vd);
+				val.visible = false;
+				root.add(val);
+				const trailEnd = -(s.stay != null ? Math.min(maxStay, s.stay) * STAY_SCALE : 0) - 0.25;
+				figs.push({ root, chest, heart, s, gi, sex, phase: Math.random() * 6, pick, val, trailEnd });
 			});
 			// group label + selection ring
 			const o = tag(short(d.g), d.g === NON_CARDIAC ? 'grp base' : 'grp');
@@ -345,7 +433,8 @@
 			step();
 		};
 
-		// animation: hearts beat at the median heart rate, chests breathe at the median respiratory rate
+		let heartBoost = 1;
+		// animation: hearts beat at the median heart rate
 		let raf = 0, visible = false;
 		const still = reduceMotion();
 		const clock = new THREE.Clock();
@@ -359,11 +448,7 @@
 					if (f.s.hr) {
 						const ph = ((t * f.s.hr) / 60 + f.phase) % 1;
 						const k = 1 + 0.45 * Math.exp(-((ph - 0.08) ** 2) / 0.004) + 0.2 * Math.exp(-((ph - 0.3) ** 2) / 0.004);
-						f.heart.scale.setScalar(k);
-					}
-					if (f.s.rr) {
-						const b = Math.sin(((t * f.s.rr) / 60 + f.phase) * Math.PI * 2);
-						f.chest.scale.set(1 + 0.07 * b, 1, 1 + 0.1 * b);
+						f.heart.scale.setScalar(k * heartBoost);
 					}
 				}
 			rings.forEach((r) => {
@@ -394,16 +479,16 @@
 			const d = data[gi], s: G = sex === 'f' ? d.f : d.m;
 			showTip(e, [
 				`${label(d.g)} · ${sex === 'f' ? 'female' : 'male'}`,
-				`♥ Heart rate ${s.hr ?? '–'} bpm · breathing ${s.rr ?? '–'} /min`,
-				`Pain ${fmt1(s.pain)} / 10 · urgent ${s.urgent != null ? pct(s.urgent) : '–'}`,
-				`ED stay ${fmt1(s.stay)} h · admitted ${s.adm != null ? pct(s.adm) : '–'}`,
+				`♥ Median heart rate ${s.hr ?? '–'} bpm · median acuity ${fmt1(s.acu)}`,
+				`Median pain ${s.pain ?? '–'} / 10`,
+				`Median ED stay ${fmt1(s.stay)} h · ${s.adm != null ? pct(s.adm) : '–'} admitted`,
 				'Click to walk up to this group'
 			]);
 		};
 		let down = { x: 0, y: 0 };
 		const onDown = (e: PointerEvent) => (down = { x: e.clientX, y: e.clientY });
 		const onUp = (e: PointerEvent) => {
-			if (Math.hypot(e.clientX - down.x, e.clientY - down.y) > 4) return; // a drag, not a click
+			if (!free || Math.hypot(e.clientX - down.x, e.clientY - down.y) > 4) return; // a drag, not a click
 			const o = pick(e);
 			if (!o) return;
 			const gi = o.userData.gi as number;
@@ -442,17 +527,45 @@
 				const x = xOf(i), R = 4.8;
 				flyTo(new THREE.Vector3(x + Math.sin(yaw) * R, 1.75, Math.cos(yaw) * R - 0.3), new THREE.Vector3(x, 1.15, -0.3));
 			},
-			talk: () => {}
+			talk: () => {},
+			tour: (m) => {
+				controls.enabled = m === 'free';
+				sign.visible = !(m === 'heart' || m === 'acuity' || m === 'face' || m === 'admit' || m === 'stay');
+				heartBoost = m === 'heart' || m === 'acuity' ? 2 : 1;
+				ticks.forEach((o) => (o.visible = m === 'free' || m === 'overview'));
+				for (const f of figs) {
+					const el = f.val.element;
+					const s = f.s;
+					f.val.visible = m === 'heart' || m === 'acuity' || m === 'face' || m === 'stay';
+					el.textContent =
+						m === 'heart' ? `♥ ${s.hr ?? '–'} bpm` :
+						m === 'acuity' ? `acuity ${fmt1(s.acu)}` :
+						m === 'face' ? `pain ${s.pain ?? '–'}` :
+						m === 'stay' ? `stay ${fmt1(s.stay)} h` : '';
+					if (m === 'stay') f.val.position.set(0, 0.2, 0.35);
+					else f.val.position.set(0, m === 'heart' || m === 'acuity' ? 1.45 : 2.2, 0.25);
+				}
+				// each tour step frames three bays side by side
+				const at = (i: number) => xOf(i);
+				if (m === 'overview' || m === 'free') flyTo(PRESETS.overview.pos, PRESETS.overview.tgt);
+				else if (m === 'heart') flyTo(new THREE.Vector3(at(4), 1.3, 6.2), new THREE.Vector3(at(4), 1.15, 0)); // MI, heart failure, arrhythmia …
+				else if (m === 'acuity') flyTo(new THREE.Vector3(at(2), 1.3, 6.2), new THREE.Vector3(at(2), 1.15, 0));
+				else if (m === 'face') flyTo(new THREE.Vector3(at(2), 1.9, 6.6), new THREE.Vector3(at(2), 1.55, 0));
+				else if (m === 'admit') flyTo(new THREE.Vector3(at(2), 1.6, 6.8), new THREE.Vector3(at(2), 1.35, 0));
+				else if (m === 'stay') flyTo(new THREE.Vector3(at(5), 1.1, 6.8), new THREE.Vector3(at(5), 0.75, 0)); // arrhythmia, other CV, chest pain
+				view = 'overview';
+			}
 		};
 		// keyboard fallback for the walk-through
 		const onKey = (e: KeyboardEvent) => {
-			if (!visible || (e.target as HTMLElement)?.closest?.('input, textarea, select')) return;
+			if (!visible || !free || (e.target as HTMLElement)?.closest?.('input, textarea, select')) return;
 			const k = e.key.toLowerCase();
 			const map: Record<string, HandAction> = { arrowleft: 'left', arrowright: 'right', a: 'turnLeft', d: 'turnRight', t: 'talk', escape: 'exit' };
 			if (map[k]) { e.preventDefault(); act(map[k]); }
 		};
 		window.addEventListener('keydown', onKey);
 		api.mark();
+		api.tour(mode);
 		frame();
 
 		return () => {
@@ -477,26 +590,30 @@
 	};
 </script>
 
-<div class="card">
+<div class="card" class:embedded>
 	<div class="head">
 		<div>
-			<div class="title">Step into the ER: one female and one male patient per bay</div>
+			<div class="title">Walk the ER: a female and a male patient for each heart condition</div>
 			<div class="legend">
-				<span><b>♥ Heart beat</b> = heart rate</span>
-				<span><b>Chest</b> = breathing rate</span>
-				<span><b>Mouth</b> = pain (smile 0 → frown 10)</span>
-				<span><b>Body colour</b> = % urgent (acuity 1–2) <i class="ramp"></i></span>
-				<span><b>Trail behind</b> = median ED stay <i class="k" style:background="#5e3c99"></i>female <i class="k" style:background="#e66101"></i>male</span>
+				<span class:hl={mode === 'heart'}><b>♥ Heart beat</b> = median heart rate</span>
+				<span class:hl={mode === 'acuity'}><b>♥ Heart colour</b> = median acuity (darker = more urgent) <i class="ramp"></i></span>
+				<span class:hl={mode === 'face'}><b>Face</b> = median pain (smile &amp; round eyes 0 → frown &amp; squint 10)</span>
+				<span class:hl={mode === 'admit'}><b>IV bag</b> = % admitted (fills like a battery) <i class="k" style:background="#1d4ed8"></i></span>
+				<span class:hl={mode === 'stay'}><b>Pants colour</b> = median ED stay <i class="ramp green"></i> {STAY_LO} → {STAY_HI}+ h</span>
+				<span><b>Shirt</b> = sex only <i class="k" style:background="#f7c6d9"></i>female <i class="k" style:background="#b7d4f0"></i>male</span>
+				<span><b>Trail behind</b> = ED stay again (top view = bar chart) <i class="k" style:background="#5e3c99"></i>female <i class="k" style:background="#e66101"></i>male</span>
 			</div>
 		</div>
+		{#if free}
 		<div class="seg" role="group" aria-label="Camera">
 			{#each [['overview', 'Overview'], ['faces', 'Faces'], ['top', 'Top: stay']] as [v, l]}
 				<button class:on={view === v} onclick={() => { leaveWalk(); api?.view(v as 'overview' | 'faces' | 'top'); }}>{l}</button>
 			{/each}
 		</div>
+		{/if}
 	</div>
 
-	<div class="layout">
+	<div class="layout" class:tourmode={!free}>
 		<div class="stage3d" bind:this={host}>
 			{#if failed}<p class="fallback">3D is not available in this browser.</p>{/if}
 			{#if walkIdx != null}
@@ -508,7 +625,7 @@
 					<div class="bt">💬 {label(d.g)}</div>
 					{#each [['♀ Female', d.f], ['♂ Male', d.m]] as [who, x]}
 						{@const g = x as G}
-						<div><b>{who}:</b> "My pain is {fmt1(g.pain)}/10, my heart beats {g.hr ?? '–'} bpm. I stayed {fmt1(g.stay)} h, and {g.adm != null ? pct(g.adm) : '–'} of us were admitted."</div>
+						<div><b>{who}:</b> "My pain is {g.pain ?? '–'}/10 and my heart beats {g.hr ?? '–'} bpm. I was triaged at acuity {fmt1(g.acu)}, stayed {fmt1(g.stay)} h, and {g.adm != null ? pct(g.adm) : '–'} of us were admitted."</div>
 					{/each}
 				</div>
 			{/if}
@@ -516,9 +633,10 @@
 				<video bind:this={video} class="cam" muted playsinline aria-label="Your webcam (processed on this computer only)"></video>
 				<div class="seen">{camState === 'loading' ? 'Starting camera…' : seen ? ACTION_LABEL[seen] : 'Show a gesture'}</div>
 			</div>
-			<div class="hint" aria-hidden="true">Drag to walk around · scroll to zoom · hover a patient · click to walk up to a group</div>
+			{#if free}<div class="hint" aria-hidden="true">Drag to walk around · scroll to zoom · hover a patient · click to walk up to a group</div>{/if}
 		</div>
 
+		{#if free && !embedded}
 		<aside class="detail">
 			<div class="chips" role="group" aria-label="Pick a group">
 				{#each data as d}
@@ -531,23 +649,24 @@
 					<thead><tr><th></th><th>Female</th><th>Male</th><th class="b">Non-c. F / M</th></tr></thead>
 					<tbody>
 						<tr><th>♥ Heart rate</th><td>{cur.f.hr ?? '–'}</td><td>{cur.m.hr ?? '–'}</td><td class="b">{base.f.hr ?? '–'} / {base.m.hr ?? '–'}</td></tr>
-						<tr><th>Breathing</th><td>{cur.f.rr ?? '–'}</td><td>{cur.m.rr ?? '–'}</td><td class="b">{base.f.rr ?? '–'} / {base.m.rr ?? '–'}</td></tr>
-						<tr><th>Pain</th><td>{fmt1(cur.f.pain)}</td><td>{fmt1(cur.m.pain)}</td><td class="b">{fmt1(base.f.pain)} / {fmt1(base.m.pain)}</td></tr>
-						<tr><th>Urgent 1–2</th>
-							<td><i class="sw" style:background={urgentCSS(cur.f.urgent)}></i>{cur.f.urgent != null ? pct(cur.f.urgent) : '–'}</td>
-							<td><i class="sw" style:background={urgentCSS(cur.m.urgent)}></i>{cur.m.urgent != null ? pct(cur.m.urgent) : '–'}</td>
-							<td class="b">{base.f.urgent != null ? pct(base.f.urgent) : '–'} / {base.m.urgent != null ? pct(base.m.urgent) : '–'}</td></tr>
-						<tr><th>ED stay (h)</th><td>{fmt1(cur.f.stay)}</td><td>{fmt1(cur.m.stay)}</td><td class="b">{fmt1(base.f.stay)} / {fmt1(base.m.stay)}</td></tr>
+						<tr><th>Median acuity</th>
+							<td><i class="sw" style:background={urgentCSS(cur.f.acu)}></i>{fmt1(cur.f.acu)}</td>
+							<td><i class="sw" style:background={urgentCSS(cur.m.acu)}></i>{fmt1(cur.m.acu)}</td>
+							<td class="b">{fmt1(base.f.acu)} / {fmt1(base.m.acu)}</td></tr>
+						<tr><th>Median pain</th><td>{cur.f.pain ?? '–'}</td><td>{cur.m.pain ?? '–'}</td><td class="b">{base.f.pain ?? '–'} / {base.m.pain ?? '–'}</td></tr>
+						<tr><th>ED stay (h)</th><td><i class="sw" style:background={stayCSS(cur.f.stay)}></i>{fmt1(cur.f.stay)}</td><td><i class="sw" style:background={stayCSS(cur.m.stay)}></i>{fmt1(cur.m.stay)}</td><td class="b">{fmt1(base.f.stay)} / {fmt1(base.m.stay)}</td></tr>
 						<tr><th>Admitted</th><td>{cur.f.adm != null ? pct(cur.f.adm) : '–'}</td><td>{cur.m.adm != null ? pct(cur.m.adm) : '–'}</td><td class="b">{base.f.adm != null ? pct(base.f.adm) : '–'} / {base.m.adm != null ? pct(base.m.adm) : '–'}</td></tr>
 					</tbody>
 				</table>
 				<button class="back" onclick={() => { leaveWalk(); chosen = null; api?.view('overview'); }}>← Back to overview</button>
 			{:else}
-				<p class="pickme">Pick a group (or click a patient) and the camera walks up to it. Try <b>Myocardial infarction</b>: darker red bodies (more urgent), yet a calmer face than the non-cardiac pair.</p>
+				<p class="pickme">Pick a group (or click a patient) and the camera walks up to it. Try <b>Myocardial infarction</b>: the man's IV bag is fuller (more admitted), while the woman reports more pain.</p>
 				<p class="pickme">Switch to <b>Top: stay</b> and the trails become a bar chart of ED stay.</p>
 			{/if}
 		</aside>
+		{/if}
 	</div>
+	{#if free}
 		<div class="walkbar">
 		<button class="cambtn" class:on={camState === 'on'} onclick={toggleCam}>
 			{camState === 'on' ? '■ Stop camera' : camState === 'loading' ? 'Starting…' : '📷 Walk the ER with hand gestures'}
@@ -565,6 +684,7 @@
 		</div>
 		<div class="note">{camErr || 'No camera? Use ← → to move, A / D to turn, T to talk, Esc to step back. Video stays on your computer.'}</div>
 	</div>
+	{/if}
 
 </div>
 
@@ -574,6 +694,7 @@
 	.title { font-size: 1.1rem; font-weight: 700; }
 	.legend { display: flex; flex-wrap: wrap; gap: 4px 16px; font-size: 0.78rem; color: #475569; margin-top: 6px; max-width: 860px; }
 	.legend b { color: #172b4d; }
+	.ramp.green { background: linear-gradient(90deg, #f7fcf5, #c7e9c0, #74c476, #238b45, #00441b) !important; }
 	.ramp { display: inline-block; width: 46px; height: 9px; border-radius: 3px; vertical-align: -1px; margin-left: 4px; background: linear-gradient(90deg, rgb(254, 224, 210), rgb(165, 15, 21)); }
 	.k { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin: 0 3px 0 6px; vertical-align: -1px; }
 	.seg { display: inline-flex; border: 1px solid #cbd5e1; border-radius: 999px; overflow: hidden; }
@@ -618,4 +739,16 @@
 	.back { margin-top: 10px; font: inherit; font-size: 0.78rem; font-weight: 700; border: 1px solid #cbd5e1; background: #fff; border-radius: 999px; padding: 5px 12px; cursor: pointer; }
 	.pickme { margin: 12px 0 0; line-height: 1.55; }
 	@media (max-width: 900px) { .layout { grid-template-columns: 1fr; } }
+	.layout.tourmode { grid-template-columns: 1fr; }
+	.card.embedded { border: 0; box-shadow: none; padding: 0; height: 100%; display: flex; flex-direction: column; border-radius: 0; }
+	.card.embedded .layout { flex: 1; min-height: 0; grid-template-columns: 1fr; }
+	.card.embedded .stage3d { height: 100%; min-height: 0; }
+	.card.embedded .walkbar { margin-top: 8px; gap: 6px 10px; }
+	.card.embedded .note { font-size: 0.72rem; }
+	.legend span { padding: 1px 6px; border-radius: 6px; transition: background 0.3s; }
+	.legend span.hl { background: #ffe9a6; box-shadow: 0 0 0 2px #ffcc33; }
+	.stage3d :global(.bagpct) { font-size: 10px; font-weight: 900; color: #0f172a; background: rgba(255, 255, 255, 0.85); padding: 0 3px; border-radius: 4px; white-space: nowrap; }
+	.stage3d :global(.val) { font-size: 12px; font-weight: 800; white-space: nowrap; padding: 2px 7px; border-radius: 999px; background: #fff; border: 2px solid; }
+	.stage3d :global(.val.f) { color: #5e3c99; border-color: #5e3c99; }
+	.stage3d :global(.val.m) { color: #b34d00; border-color: #e66101; }
 </style>

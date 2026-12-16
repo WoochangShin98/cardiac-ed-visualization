@@ -31,12 +31,15 @@
 		const dist = c.pain.dist.map(nz);
 		const total = dist.reduce((a, b) => a + b, 0);
 		if (!total) return [];
+		// most severe pain on the left (10 → 0), matching the pain chart and heatmap above
 		let acc = 0;
-		return dist.map((v, level) => {
-			const s = { level, share: v / total, start: acc / total, count: c.pain.dist[level] };
+		const out: { level: number; share: number; start: number; count: number | null }[] = [];
+		for (let level = dist.length - 1; level >= 0; level--) {
+			const v = dist[level];
+			out.push({ level, share: v / total, start: acc / total, count: c.pain.dist[level] });
 			acc += v;
-			return s;
-		});
+		}
+		return out;
 	}
 
 	const severeShare = (c: Cell | null) => {
@@ -53,11 +56,12 @@
 <div class="legend-row">
 	<span>Reported pain:</span>
 	<span class="ramp">
-		{#each PAIN_COLORS as c, i}
+		{#each [...PAIN_COLORS].reverse() as c, j}
+			{@const i = PAIN_COLORS.length - 1 - j}
 			<span class="sw" style:background={c} title={`pain ${i}`}>{i === 0 || i === 5 || i === 10 ? i : ''}</span>
 		{/each}
 	</span>
-	<span class="hint">0 = no pain · 10 = worst pain</span>
+	<span class="hint">10 = worst pain (left) · 0 = no pain (right)</span>
 </div>
 
 <div class="chart" bind:clientWidth={width}>

@@ -116,6 +116,23 @@
 	});
 
 	// numbers for the summary that connects the three stages before Explore
+	// numbers quoted in the 3D finale: female vs male per heart condition (same measures as the glyphs)
+	const ROOM = $derived.by(() => {
+		const cb = cube;
+		if (!cb) return null;
+		const one = (g: string, sex: string) => {
+			const c = getCell(cb, { ...DEFAULT_FILTERS, group: g, gender: sex });
+			const counts = ['1', '2', '3', '4', '5'].map((a) => getCell(cb, { ...DEFAULT_FILTERS, group: g, gender: sex, acuity: a })?.n ?? 0);
+			const tot = counts.reduce((x, y) => x + y, 0);
+			let cum = 0, acu: number | null = null;
+			for (let i = 0; i < 5 && acu == null; i++) { if (counts[i] && cum + counts[i] >= tot / 2) acu = i + 0.5 + (tot / 2 - cum) / counts[i]; cum += counts[i]; }
+			const d = c?.dispo.map((v) => v ?? 0) ?? [];
+			const dt = d.reduce((x, y) => x + y, 0);
+			return { hr: c?.vitals?.heartrate?.median ?? '–', pain: c?.pain.median ?? '–', acu, adm: dt ? d[0] / dt : 0, stay: c?.los.median ?? null };
+		};
+		const pair = (g: string) => ({ f: one(g, 'Female'), m: one(g, 'Male') });
+		return { all: pair(CARDIAC_ALL), mi: pair('MI / ischemia'), arr: pair('Arrhythmia'), chest: pair('Chest pain / symptoms') };
+	});
 	const SUM = $derived.by(() => {
 		if (!cube) return null;
 		const cb = cube;
@@ -295,13 +312,23 @@
 	</section>
 	{/if}
 
-		<!-- 3D patient glyphs (Sruti's idea): every group as a woman + man figure, camera-based interaction -->
-	<section class="room3d" aria-labelledby="room3d-title">
-		<div class="kicker">Finale · 3D + your camera</div>
-		<h2 id="room3d-title">Step into the ER</h2>
-		<p>Now see the whole ER at once, from the doctor's point of view. Each figure is one group of real visits: the <b>heart beats</b> at the group's median heart rate, the <b>chest breathes</b> at its breathing rate, the <b>face</b> shows its mean pain, the <b>body colour</b> how many were triaged urgent, and the <b>trail behind</b> how long they stayed. Turn on your camera and use <b>hand gestures</b> to walk between the bays and talk to the patients (or use the arrow keys).</p>
-		<PatientRoom3D cube={cube!} />
-	</section>
+	<!-- finale: the two patients from the intro, now as every group in the ER (3D glyphs, guided tour, then free walk-through) -->
+	{#if ROOM}
+	<div class="room3d">
+		<StoryScene num="★" kicker="Finale · 3D + your camera" title="Walk the ER: how do women's and men's visits differ?"
+			steps={[
+				`Remember the two patients from the start? Now <b>walk through an ED</b> where every bay holds one heart condition, with a <b>female</b> and a <b>male</b> patient side by side (non-cardiac on the far left as a reference). Each figure is not one person but a <b>group of real visits</b>.<span class="km">Purpose: compare women and men with the same heart condition in five ways at once.</span>`,
+				`<span class="def"><b>♥ Heart beat</b> = median heart rate at triage. A faster beat means a faster pulse.</span>Look at arrhythmia: the woman's heart beats faster, <b>${ROOM.arr.f.hr} bpm</b> vs <b>${ROOM.arr.m.hr} bpm</b> for the man.`,
+				`<span class="def"><b>♥ Heart colour</b> = median triage acuity, from 1 (most urgent) to 5. Darker red = triaged more urgently.</span>For MI, the man's heart is a little darker: median acuity <b>${fmt1(ROOM.mi.m.acu)}</b> vs <b>${fmt1(ROOM.mi.f.acu)}</b> for the woman.`,
+				`<span class="def"><b>Face</b> = median reported pain (0–10). Little pain: a smile and round eyes. More pain: a frown, squinted eyes and lowered brows.</span>Women report more pain than men with the same condition: all cardiac <b>${ROOM.all.f.pain}</b> vs <b>${ROOM.all.m.pain}</b>, MI <b>${ROOM.mi.f.pain}</b> vs <b>${ROOM.mi.m.pain}</b>.<span class="km">Key message: women report more pain, yet are not triaged as more urgent.</span>`,
+				`<span class="def"><b>IV bag</b> = % admitted to the hospital. It fills like a phone battery, with the percentage written inside.</span>In most bays the men's bags are fuller: all cardiac <b>${pct(ROOM.all.m.adm)}</b> of men vs <b>${pct(ROOM.all.f.adm)}</b> of women were admitted; MI <b>${pct(ROOM.mi.m.adm)}</b> vs <b>${pct(ROOM.mi.f.adm)}</b>.`,
+				`<span class="def"><b>Pants colour</b> = median ED stay. Light green = short, dark green = long (the same greens as the stay matrix).</span>The women's pants are darker in most bays: chest pain <b>${fmt1(ROOM.chest.f.stay)} h</b> vs <b>${fmt1(ROOM.chest.m.stay)} h</b>, all cardiac <b>${fmt1(ROOM.all.f.stay)} h</b> vs <b>${fmt1(ROOM.all.m.stay)} h</b>.<span class="km">Key message: women with heart conditions stay longer but are admitted less often.</span>`,
+				`<b>Now walk the ER yourself.</b> Turn on your camera and use hand gestures (✋ talk, 👈 👉 move to the next bay, ✌️ / 👍 turn, ✊ step back), or the arrow keys. Compare each pair side by side and talk to them to hear how their visits differ. Use <b>Top: stay</b> to see the trails behind them as a bar chart of stay. <b>Mission:</b> find the condition where women and men differ the most.`
+			]}>
+			{#snippet graphic(step)}<PatientRoom3D cube={cube!} tour={step} />{/snippet}
+		</StoryScene>
+	</div>
+	{/if}
 
 	<main id="explore" class="explore">
 		<header class="explore-head">
@@ -368,10 +395,7 @@
 
 <style>
 	.story { --terms-h: 46px; --stepper-h: 37px; }
-	.room3d { max-width: 1240px; margin: 0 auto; padding: 8vh 28px 4vh; }
-	.room3d .kicker { font-size: 0.78rem; font-weight: 800; letter-spacing: 0.12em; text-transform: uppercase; color: #2563eb; }
-	.room3d h2 { margin: 4px 0 0; font-size: clamp(1.5rem, 2.6vw, 2.1rem); letter-spacing: -0.025em; }
-	.room3d > p { margin: 8px 0 16px; max-width: 860px; color: #475569; line-height: 1.6; }
+	.room3d { padding-bottom: 6vh; }
 	.summary { max-width: 1240px; margin: 0 auto; padding: 10vh 28px 2vh; }
 	.summary .kicker { font-size: 0.78rem; font-weight: 800; letter-spacing: 0.12em; text-transform: uppercase; color: #2563eb; }
 	.summary h2 { margin: 4px 0 0; font-size: clamp(1.6rem, 3vw, 2.3rem); letter-spacing: -0.025em; }
