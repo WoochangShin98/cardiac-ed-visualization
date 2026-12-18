@@ -67,6 +67,15 @@
 	let view = $state<'overview' | 'faces' | 'top' | 'focus'>('overview');
 	let host: HTMLDivElement;
 	let failed = $state(false);
+	// phones: fewer floating labels so the small 3D view stays readable
+	let phone = $state(false);
+	$effect(() => {
+		const mq = window.matchMedia('(max-width: 860px)');
+		const on = () => (phone = mq.matches);
+		on();
+		mq.addEventListener('change', on);
+		return () => mq.removeEventListener('change', on);
+	});
 	let api: {
 		view: (v: 'overview' | 'faces' | 'top') => void;
 		focus: (i: number) => void;
@@ -614,7 +623,7 @@
 	</div>
 
 	<div class="layout" class:tourmode={!free}>
-		<div class="stage3d" bind:this={host}>
+		<div class="stage3d" class:quiet={phone && mode !== 'admit'} bind:this={host}>
 			{#if failed}<p class="fallback">3D is not available in this browser.</p>{/if}
 			{#if walkIdx != null}
 				<div class="doc">🩺 Doctor's view · in front of <b>{short(data[walkIdx].g)}</b>{#if lastAct} · last: {ACTION_LABEL[lastAct]}{/if}</div>
@@ -739,8 +748,19 @@
 	.back { margin-top: 10px; font: inherit; font-size: 0.78rem; font-weight: 700; border: 1px solid #cbd5e1; background: #fff; border-radius: 999px; padding: 5px 12px; cursor: pointer; }
 	.pickme { margin: 12px 0 0; line-height: 1.55; }
 	@media (max-width: 900px) { .layout { grid-template-columns: 1fr; } }
+	.stage3d.quiet :global(.bagpct) { display: none; }
 	@media (max-width: 860px) {
 		/* phone: keep the 3D view big; during the tour show only the legend line being explained */
+		.card.embedded.freemode .legend { display: none; }
+		.card.embedded .stage3d { min-height: 230px; }
+		.card.embedded .walkbar .note { display: none; }
+		.card.embedded .seg button { padding: 4px 9px; font-size: 0.72rem; }
+		.card.embedded .layout { margin-top: 6px; }
+		.stage3d :global(.grp) { font-size: 9.5px; padding: 0 3px; }
+		.stage3d :global(.val) { font-size: 10px; padding: 1px 4px; }
+		.stage3d :global(.tick) { display: none; }
+		.stage3d :global(.ersign) { font-size: 9px; padding: 2px 6px; }
+		.hint { display: none; }
 		.card.embedded .title { font-size: 0.9rem; }
 		.card.embedded .legend { font-size: 0.7rem; gap: 2px 8px; }
 		.card.embedded:not(.freemode) .legend span:not(.hl) { display: none; }
