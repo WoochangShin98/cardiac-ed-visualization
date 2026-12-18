@@ -3,7 +3,7 @@
   `steps` are short HTML strings we write ourselves (numbers come from the cube).
 -->
 <script lang="ts">
-	import type { Snippet } from 'svelte';
+	import { onMount, type Snippet } from 'svelte';
 	import Scrolly from './Scrolly.svelte';
 	import { filters } from '#lib/state.svelte.ts';
 
@@ -13,7 +13,8 @@
 		title,
 		steps,
 		graphic,
-		step = $bindable(0)
+		step = $bindable(0),
+		mobileInline = true
 	}: {
 		num: string;
 		kicker: string;
@@ -21,7 +22,19 @@
 		steps: string[];
 		graphic: Snippet<[number]>;
 		step?: number;
+		/** on a phone, show each step's chart right under its text instead of a pinned chart */
+		mobileInline?: boolean;
 	} = $props();
+
+	let narrow = $state(false);
+	onMount(() => {
+		const mq = window.matchMedia('(max-width: 860px)');
+		const on = () => (narrow = mq.matches);
+		on();
+		mq.addEventListener('change', on);
+		return () => mq.removeEventListener('change', on);
+	});
+	const inline = $derived(narrow && mobileInline);
 </script>
 
 <section class="scene">
@@ -33,7 +46,21 @@
 		</div>
 	</header>
 
-	<div class="layout">
+	{#if inline}
+		<!-- phone: text, then the chart for that step, one after another (nothing overlaps) -->
+		<div class="mlist">
+			{#each steps as text, i}
+				<div class="mstep">
+					<div class="card mcard">
+						<span class="dot">{i + 1}/{steps.length}</span>
+						<div class="txt">{@html text}</div>
+					</div>
+					<div class="mgraphic">{@render graphic(i)}</div>
+				</div>
+			{/each}
+		</div>
+	{:else}
+	<div class="layout" class:pinned={narrow}>
 		<div class="steps">
 			<Scrolly bind:value={step}>
 				{#each steps as text, i}
@@ -56,6 +83,7 @@
 			</div>
 		</div>
 	</div>
+	{/if}
 </section>
 
 <style>
@@ -102,10 +130,23 @@
 	}
 
 	@media (max-width: 860px) {
-		.layout { grid-template-columns: 1fr; }
-		.graphic { grid-row: 1; position: sticky; top: 0; z-index: 1; }
-		.graphic-inner { position: relative; top: 0; height: 55vh; }
-		.steps { margin-top: -10vh; }
-		.card { background: rgba(255, 255, 255, 0.95); }
+		.scene { padding: 6vh 12px 0; }
+		.scene-head { margin-bottom: 2vh; }
+		.num { font-size: 2.4rem; }
+		/* inline mode (most scenes) */
+		.mlist { display: flex; flex-direction: column; gap: 26px; padding-bottom: 4vh; }
+		.mcard { opacity: 1; transform: none; padding: 16px 16px; border-color: #bfd3fb; }
+		.mgraphic { margin-top: 10px; background: #fff; border: 1px solid #e6ebf3; border-radius: 16px; padding: 12px 10px; overflow-x: auto; }
+		/* pinned mode (3D finale): the chart stays under the progress bar, compact captions scroll underneath */
+		.layout.pinned { grid-template-columns: minmax(0, 1fr); gap: 0; }
+		.pinned .graphic { grid-row: 1; position: sticky; top: calc(var(--stepper-h, 0px) + var(--terms-h, 0px)); z-index: 3; min-width: 0; padding-bottom: 8px; background: #f4f6fa; }
+		.pinned .graphic-inner { position: relative; top: 0; height: 56vh; padding: 8px; border-radius: 14px; }
+		.pinned .steps { z-index: 1; min-width: 0; }
+		.pinned .step { min-height: 55vh; align-items: flex-end; }
+		.pinned .step:first-child { min-height: 30vh; }
+		.pinned .card { background: #fff; padding: 12px 14px; font-size: 0.86rem; }
+		.pinned .spacer { height: 6vh; }
+		.pinned .card .txt { font-size: 0.9rem; line-height: 1.5; }
+		.mcard .txt { font-size: 0.98rem; line-height: 1.6; }
 	}
 </style>

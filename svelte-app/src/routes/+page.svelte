@@ -315,7 +315,7 @@
 	<!-- finale: the two patients from the intro, now as every group in the ER (3D glyphs, guided tour, then free walk-through) -->
 	{#if ROOM}
 	<div class="room3d">
-		<StoryScene num="★" kicker="Finale · 3D + your camera" title="Walk the ER: how do women's and men's visits differ?"
+		<StoryScene num="★" mobileInline={false} kicker="Finale · 3D + your camera" title="Walk the ER: how do women's and men's visits differ?"
 			steps={[
 				`Remember the two patients from the start? Now <b>walk through an ED</b> where every bay holds one heart condition, with a <b>female</b> and a <b>male</b> patient side by side (non-cardiac on the far left as a reference). Each figure is not one person but a <b>group of real visits</b>.<span class="km">Purpose: compare women and men with the same heart condition in five ways at once.</span>`,
 				`<span class="def"><b>♥ Heart beat</b> = median heart rate at triage. A faster beat means a faster pulse.</span>Look at arrhythmia: the woman's heart beats faster, <b>${ROOM.arr.f.hr} bpm</b> vs <b>${ROOM.arr.m.hr} bpm</b> for the man.`,
@@ -415,7 +415,9 @@
 		margin: 0; background: #f4f6fa; color: #172033;
 		font-family: Inter, ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
 		-webkit-font-smoothing: antialiased;
+		overflow-x: clip; /* nothing may widen the page on a phone */
 	}
+	:global(html) { overflow-x: clip; }
 	@media (prefers-reduced-motion: reduce) { :global(html) { scroll-behavior: auto; } }
 
 	.story { position: relative; padding-bottom: 8vh; }
@@ -433,7 +435,7 @@
 	.explore-head h2 { margin: 4px 0 0; font-size: clamp(1.6rem, 3vw, 2.3rem); letter-spacing: -0.025em; }
 	.explore-head p { margin: 8px 0 0; color: #475569; max-width: 760px; line-height: 1.6; }
 
-	.grid { display: grid; gap: 20px; }
+	.grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 20px; }
 	.card { background: #fff; border-radius: 18px; padding: 24px 26px; border: 1px solid #e6ebf3; box-shadow: 0 6px 20px rgba(23, 43, 77, 0.05); }
 	.card h3 { margin: 0; font-size: 1.15rem; }
 	.howto { margin: 6px 0 14px; font-size: 0.85rem; color: #475569; line-height: 1.55; }
@@ -463,6 +465,8 @@
 	@media (max-width: 760px) {
 		.coordinated-views { grid-template-rows: repeat(2, minmax(260px, 1fr)); overflow-y: auto; }
 		.takeaways { grid-template-columns: 1fr; }
-		.explore { padding: 8vh 16px 40px; }
+		.explore { padding: 8vh 12px 40px; }
+		.card { padding: 16px 14px; overflow-x: auto; }
+		.summary, .room3d { padding-left: 0; padding-right: 0; }
 	}
 </style>

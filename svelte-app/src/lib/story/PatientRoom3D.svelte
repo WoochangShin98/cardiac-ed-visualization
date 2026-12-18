@@ -590,7 +590,7 @@
 	};
 </script>
 
-<div class="card" class:embedded>
+<div class="card" class:embedded class:freemode={free}>
 	<div class="head">
 		<div>
 			<div class="title">Walk the ER: a female and a male patient for each heart condition</div>
@@ -739,6 +739,15 @@
 	.back { margin-top: 10px; font: inherit; font-size: 0.78rem; font-weight: 700; border: 1px solid #cbd5e1; background: #fff; border-radius: 999px; padding: 5px 12px; cursor: pointer; }
 	.pickme { margin: 12px 0 0; line-height: 1.55; }
 	@media (max-width: 900px) { .layout { grid-template-columns: 1fr; } }
+	@media (max-width: 860px) {
+		/* phone: keep the 3D view big; during the tour show only the legend line being explained */
+		.card.embedded .title { font-size: 0.9rem; }
+		.card.embedded .legend { font-size: 0.7rem; gap: 2px 8px; }
+		.card.embedded:not(.freemode) .legend span:not(.hl) { display: none; }
+		.walkbar { font-size: 0.7rem; }
+		.gest { display: none; }
+		.cambox { width: 110px; }
+	}
 	.layout.tourmode { grid-template-columns: 1fr; }
 	.card.embedded { border: 0; box-shadow: none; padding: 0; height: 100%; display: flex; flex-direction: column; border-radius: 0; }
 	.card.embedded .layout { flex: 1; min-height: 0; grid-template-columns: 1fr; }
