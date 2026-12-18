@@ -14,7 +14,8 @@
 		steps,
 		graphic,
 		step = $bindable(0),
-		mobileInline = true
+		mobileInline = true,
+		mobileTabs = false
 	}: {
 		num: string;
 		kicker: string;
@@ -24,6 +25,8 @@
 		step?: number;
 		/** on a phone, show each step's chart right under its text instead of a pinned chart */
 		mobileInline?: boolean;
+		/** on a phone, show one chart with its caption under it and Prev / Next buttons (used for the 3D finale) */
+		mobileTabs?: boolean;
 	} = $props();
 
 	let narrow = $state(false);
@@ -34,7 +37,9 @@
 		mq.addEventListener('change', on);
 		return () => mq.removeEventListener('change', on);
 	});
-	const inline = $derived(narrow && mobileInline);
+	const tabs = $derived(narrow && mobileTabs);
+	const inline = $derived(narrow && mobileInline && !mobileTabs);
+	const go = (d: number) => (step = Math.max(0, Math.min(steps.length - 1, step + d)));
 </script>
 
 <section class="scene">
@@ -46,7 +51,21 @@
 		</div>
 	</header>
 
-	{#if inline}
+	{#if tabs}
+		<!-- phone: one view, its caption right underneath, and buttons to step through -->
+		<div class="tabs">
+			<div class="tgraphic">{@render graphic(step)}</div>
+			<div class="tnav" role="group" aria-label="Step through">
+				<button onclick={() => go(-1)} disabled={step === 0}>← Prev</button>
+				<span class="tdots">{#each steps as _, i}<button class="tdot" class:on={i === step} aria-label={`Step ${i + 1}`} onclick={() => (step = i)}></button>{/each}</span>
+				<button onclick={() => go(1)} disabled={step === steps.length - 1}>Next →</button>
+			</div>
+			<div class="card mcard">
+				<span class="dot">{step + 1}/{steps.length}</span>
+				<div class="txt">{@html steps[step]}</div>
+			</div>
+		</div>
+	{:else if inline}
 		<!-- phone: text, then the chart for that step, one after another (nothing overlaps) -->
 		<div class="mlist">
 			{#each steps as text, i}
@@ -137,7 +156,16 @@
 		.mlist { display: flex; flex-direction: column; gap: 26px; padding-bottom: 4vh; }
 		.mcard { opacity: 1; transform: none; padding: 16px 16px; border-color: #bfd3fb; }
 		.mgraphic { margin-top: 10px; background: #fff; border: 1px solid #e6ebf3; border-radius: 16px; padding: 12px 10px; overflow-x: auto; }
-		/* pinned mode (3D finale): the chart stays under the progress bar, compact captions scroll underneath */
+		/* tabs mode (3D finale) */
+		.tabs { display: flex; flex-direction: column; gap: 10px; padding-bottom: 4vh; }
+		.tgraphic { background: #fff; border: 1px solid #e6ebf3; border-radius: 16px; padding: 10px; }
+		.tnav { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+		.tnav > button { font: inherit; font-size: 0.85rem; font-weight: 700; border: 1px solid #cbd5e1; background: #fff; color: #172b4d; border-radius: 999px; padding: 7px 14px; }
+		.tnav > button:disabled { opacity: 0.35; }
+		.tdots { display: inline-flex; gap: 6px; }
+		.tdot { width: 9px; height: 9px; padding: 0; border-radius: 50%; border: 0; background: #cbd5e1; }
+		.tdot.on { background: #2563eb; }
+		/* pinned mode: the chart stays under the progress bar, compact captions scroll underneath */
 		.layout.pinned { grid-template-columns: minmax(0, 1fr); gap: 0; }
 		.pinned .graphic { grid-row: 1; position: sticky; top: calc(var(--stepper-h, 0px) + var(--terms-h, 0px)); z-index: 3; min-width: 0; padding-bottom: 8px; background: #f4f6fa; }
 		.pinned .graphic-inner { position: relative; top: 0; height: 56vh; padding: 8px; border-radius: 14px; }

@@ -427,7 +427,12 @@
 			faces: { pos: new THREE.Vector3(0, 1.5, 15.5), tgt: new THREE.Vector3(0, 1.1, -1) },
 			top: { pos: new THREE.Vector3(0, 17, -1.3), tgt: new THREE.Vector3(0, 0, -1.4) }
 		};
-		camera.position.copy(PRESETS.overview.pos);
+		// narrow (phone) views step the camera back so the whole row of bays fits
+		const fit = (pos: THREE.Vector3, tgt: THREE.Vector3) => {
+			const k = Math.max(1, 1.6 / Math.max(0.3, camera.aspect));
+			return pos.clone().sub(tgt).multiplyScalar(k).add(tgt);
+		};
+		camera.position.copy(fit(PRESETS.overview.pos, PRESETS.overview.tgt));
 		controls.target.copy(PRESETS.overview.tgt);
 		let fly = 0;
 		const flyTo = (pos: THREE.Vector3, tgt: THREE.Vector3) => {
@@ -522,7 +527,7 @@
 			view: (v) => {
 				view = v;
 				ticks.forEach((o) => (o.visible = v !== 'faces'));
-				flyTo(PRESETS[v].pos, PRESETS[v].tgt);
+				flyTo(fit(PRESETS[v].pos, PRESETS[v].tgt), PRESETS[v].tgt);
 			},
 			focus: (gi) => {
 				view = 'focus';
@@ -556,7 +561,7 @@
 				}
 				// each tour step frames three bays side by side
 				const at = (i: number) => xOf(i);
-				if (m === 'overview' || m === 'free') flyTo(PRESETS.overview.pos, PRESETS.overview.tgt);
+				if (m === 'overview' || m === 'free') flyTo(fit(PRESETS.overview.pos, PRESETS.overview.tgt), PRESETS.overview.tgt);
 				else if (m === 'heart') flyTo(new THREE.Vector3(at(4), 1.3, 6.2), new THREE.Vector3(at(4), 1.15, 0)); // MI, heart failure, arrhythmia …
 				else if (m === 'acuity') flyTo(new THREE.Vector3(at(2), 1.3, 6.2), new THREE.Vector3(at(2), 1.15, 0));
 				else if (m === 'face') flyTo(new THREE.Vector3(at(2), 1.9, 6.6), new THREE.Vector3(at(2), 1.55, 0));
@@ -752,7 +757,9 @@
 	@media (max-width: 860px) {
 		/* phone: keep the 3D view big; during the tour show only the legend line being explained */
 		.card.embedded.freemode .legend { display: none; }
-		.card.embedded .stage3d { min-height: 230px; }
+		.card.embedded { height: auto; }
+		.card.embedded .layout .stage3d { height: 340px; min-height: 0; flex: none; }
+		.card.embedded .layout { flex: none; }
 		.card.embedded .walkbar .note { display: none; }
 		.card.embedded .seg button { padding: 4px 9px; font-size: 0.72rem; }
 		.card.embedded .layout { margin-top: 6px; }

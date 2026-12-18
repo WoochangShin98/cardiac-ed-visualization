@@ -315,7 +315,7 @@
 	<!-- finale: the two patients from the intro, now as every group in the ER (3D glyphs, guided tour, then free walk-through) -->
 	{#if ROOM}
 	<div class="room3d">
-		<StoryScene num="★" mobileInline={false} kicker="Finale · 3D + your camera" title="Walk the ER: how do women's and men's visits differ?"
+		<StoryScene num="★" mobileTabs={true} kicker="Finale · 3D + your camera" title="Walk the ER: how do women's and men's visits differ?"
 			steps={[
 				`Remember the two patients from the start? Now <b>walk through an ED</b> where every bay holds one heart condition, with a <b>female</b> and a <b>male</b> patient side by side (non-cardiac on the far left as a reference). Each figure is not one person but a <b>group of real visits</b>.<span class="km">Purpose: compare women and men with the same heart condition in five ways at once.</span>`,
 				`<span class="def"><b>♥ Heart beat</b> = median heart rate at triage. A faster beat means a faster pulse.</span>Look at arrhythmia: the woman's heart beats faster, <b>${ROOM.arr.f.hr} bpm</b> vs <b>${ROOM.arr.m.hr} bpm</b> for the man.`,
