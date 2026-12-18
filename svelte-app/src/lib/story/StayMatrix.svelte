@@ -58,11 +58,20 @@
 
 	let w = $state(700);
 	let h = $state(440);
+	// phone widths: short row labels, numbered columns, smaller margins
+	const narrow = $derived(w < 560);
+	const shortLabel = (g: string) =>
+		g === CARDIAC_ALL ? 'All cardiac' : g.replace(' / ischemia', '').replace(' / symptoms', '').replace('Other cardiovascular', 'Other CV');
 	// left margin grows with the longest row label so 'Chest pain / symptoms' is never cut off
-	const m = $derived({ top: 34, right: 16, bottom: 56, left: Math.max(168, Math.max(...groups.map((g) => (g === CARDIAC_ALL ? 11 : g.length))) * 7.6 + 24) });
+	const m = $derived(
+		narrow
+			? { top: 44, right: 6, bottom: 30, left: Math.max(...groups.map((g) => shortLabel(g).length)) * 7 + 14 }
+			: { top: 34, right: 16, bottom: 36, left: Math.max(168, Math.max(...groups.map((g) => (g === CARDIAC_ALL ? 11 : g.length))) * 7.6 + 24) }
+	);
 	const cw = $derived((w - m.left - m.right) / ACU.length);
 	const rh = $derived(Math.min(80, (h - m.top - m.bottom) / groups.length));
 	const label = (g: string) => (g === CARDIAC_ALL ? 'All cardiac' : g);
+	const rowLabel = (g: string) => (narrow ? shortLabel(g) : label(g));
 
 	const womenLonger = $derived(
 		grid.filter((r) => r.g !== NON_CARDIAC && r.g !== CARDIAC_ALL)
@@ -87,7 +96,7 @@
 <div class="title">{step <= 1 ? 'Median ED stay: condition × acuity × gender' : 'Gender gap in ED stay (women − men)'}</div>
 <div class="sub">
 	<span class="cellkey"><svg width="34" height="24" aria-hidden="true"><path d="M1,1 L33,1 L1,23 Z" fill="#c7e9c0" /><path d="M33,1 L33,23 L1,23 Z" fill="#74c476" /><text x="5" y="11" class="sym">♀</text><text x="29" y="21" text-anchor="end" class="sym">♂</text></svg>
-		each cell: <b>♀ women</b> (upper-left) · <b>♂ men</b> (lower-right)</span> · Hatched = too few visits.
+		<span>each cell: <b>♀ women</b> (upper-left) · <b>♂ men</b> (lower-right)</span></span> <span>Hatched = too few visits.</span>
 	<span class="legend">
 		{#if step <= 1}
 			{LO} h <span class="bar" style:background={`linear-gradient(90deg, ${seq.join(',')})`}></span> {HI}+ h
@@ -104,14 +113,17 @@
 				<rect width="6" height="6" fill="#f1f5f9" /><line x1="0" y1="0" x2="0" y2="6" stroke="#cbd5e1" stroke-width="2" />
 			</pattern>
 		</defs>
+		{#if narrow}
+			<text x={m.left} y={m.top - 28} class="colhead">Triage acuity (1 = most urgent) →</text>
+		{/if}
 		{#each ACU as a, j}
-			<text x={m.left + (j + 0.5) * cw} y={m.top - 12} text-anchor="middle" class="col">Acuity {a}{a === '1' ? ' (most urgent)' : ''}</text>
+			<text x={m.left + (j + 0.5) * cw} y={m.top - 10} text-anchor="middle" class="col">{narrow ? a : `Acuity ${a}${a === '1' ? ' (most urgent)' : ''}`}</text>
 		{/each}
 		{#each grid as r, i}
 			{@const y = m.top + i * rh}
 			<text x={m.left - 12} y={y + rh / 2 + 4} text-anchor="end" class="row"
-				class:sel={filters.group === r.g}>{label(r.g)}</text>
-			{#if i === 2}<line x1={m.left - 150} x2={m.left + cw * ACU.length} y1={y} y2={y} stroke="#94a3b8" stroke-dasharray="3 3" />{/if}
+				class:sel={filters.group === r.g}>{rowLabel(r.g)}</text>
+			{#if i === 2}<line x1={Math.max(0, m.left - 150)} x2={m.left + cw * ACU.length} y1={y} y2={y} stroke="#94a3b8" stroke-dasharray="3 3" />{/if}
 			{#each r.cells as c, j}
 				{@const x = m.left + j * cw + 2}
 				{@const cwi = cw - 4} {@const rhi = rh - 4}
@@ -142,11 +154,11 @@
 		{:else if step >= 2 && bigGap}
 			<rect x={m.left + bigGap.j * cw} y={m.top + bigGap.i * rh} width={cw} height={rh} rx="6" class="focus" />
 		{/if}
-		<text x={m.left} y={h - 14} class="foot">
-			{step <= 1 ? 'Darker = longer stay. Hover a cell for both values and the gap.' : `Women stay longer than men in ${kW} of ${womenLonger.length} condition × acuity cells.${bigGap ? ` Outlined = biggest gap: ${label(grid[bigGap.i].g)}, acuity ${ACU[bigGap.j]} (${bigGap.d >= 0 ? 'women' : 'men'} +${fmt1(Math.abs(bigGap.d))} h).` : ''}`}
-		</text>
 	</svg>
 </div>
+<p class="foot">
+	{step <= 1 ? 'Darker = longer stay. Hover or tap a cell for both values and the gap.' : `Women stay longer than men in ${kW} of ${womenLonger.length} condition × acuity cells.${bigGap ? ` Outlined = biggest gap: ${label(grid[bigGap.i].g)}, acuity ${ACU[bigGap.j]} (${bigGap.d >= 0 ? 'women' : 'men'} +${fmt1(Math.abs(bigGap.d))} h).` : ''}`}
+</p>
 
 <style>
 	.title { font-size: 1.1rem; font-weight: 700; }
@@ -167,5 +179,12 @@
 	.v { font-size: 12.5px; font-weight: 800; fill: #1e293b; pointer-events: none; }
 	.v.light, .gap.light { fill: #fff; }
 	.gap { font-size: 12px; font-weight: 800; fill: #1e293b; pointer-events: none; }
-	.foot { font-size: 12.5px; font-weight: 700; fill: #334155; }
+	.foot { margin: 2px 0 0; font-size: 12.5px; font-weight: 700; color: #334155; line-height: 1.45; }
+	.colhead { font-size: 11px; font-weight: 700; fill: #64748b; }
+	@media (max-width: 560px) {
+		.title { font-size: 1rem; }
+		.sub { font-size: 0.74rem; gap: 4px 10px; }
+		.bar { width: 80px; }
+		.row { font-size: 12px; }
+	}
 </style>

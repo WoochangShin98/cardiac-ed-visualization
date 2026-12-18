@@ -463,7 +463,8 @@
 	.tooltip .first { font-weight: 700; margin-bottom: 2px; }
 
 	@media (max-width: 760px) {
-		.coordinated-views { grid-template-rows: repeat(2, minmax(260px, 1fr)); overflow-y: auto; }
+		.coordinated-views { grid-template-rows: auto auto; height: auto; gap: 22px; }
+		.coordinated-panel { height: 380px; }
 		.takeaways { grid-template-columns: 1fr; }
 		.explore { padding: 8vh 12px 40px; }
 		.card { padding: 16px 14px; overflow-x: auto; }

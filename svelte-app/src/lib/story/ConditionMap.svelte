@@ -67,14 +67,15 @@
 
 	let w = $state(700);
 	let h = $state(460);
-	const m = { top: 24, right: 24, bottom: 50, left: 64 };
+	const narrow = $derived(w < 560);
+	const m = $derived(narrow ? { top: 20, right: 10, bottom: 44, left: 52 } : { top: 24, right: 24, bottom: 50, left: 64 });
 	const iw = $derived(Math.max(100, w - m.left - m.right));
 	const ih = $derived(Math.max(100, h - m.top - m.bottom));
 	const X = $derived(stayWindow ? [stayWindow[0], Math.max(stayWindow[0] + 1, stayWindow[1])] : [3, 8]);
 	const sx = (v: number) => m.left + ((Math.max(X[0], Math.min(X[1], v)) - X[0]) / (X[1] - X[0])) * iw;
 	const sy = (v: number) => m.top + (1 - v) * ih;
 	const maxN = $derived(Math.max(...rows.map((r) => r.all.n), 1));
-	const rad = (n: number, k = 1) => Math.max(7, Math.sqrt(n / maxN) * 38 * k);
+	const rad = (n: number, k = 1) => Math.max(narrow ? 5 : 7, Math.sqrt(n / maxN) * (narrow ? 22 : 38) * k);
 	const xTicks = $derived.by(() => {
 		if (!stayWindow) return [3, 4, 5, 6, 7, 8];
 		const ticks = Array.from({ length: Math.max(0, Math.floor(stayWindow[1]) - Math.ceil(stayWindow[0]) + 1) }, (_, i) => Math.ceil(stayWindow[0]) + i);
@@ -114,9 +115,9 @@
 				<rect x={sx(base.x)} y={sy(base.y)} width={m.left + iw - sx(base.x)} height={m.top + ih - sy(base.y)} fill="#fef3c7" opacity="0.7" />
 				<!-- blue: shorter stay and more admitted (quick decision to admit) -->
 				<rect x={m.left} y={m.top} width={sx(base.x) - m.left} height={sy(base.y) - m.top} fill="#e0f2fe" opacity="0.7" />
-				<text x={m.left + iw - 8} y={m.top + 18} text-anchor="end" class="quad">Longer stay · more admitted</text>
-				<text x={m.left + iw - 8} y={m.top + ih - 10} text-anchor="end" class="quad">Longer stay · fewer admitted</text>
-				<text x={m.left + 8} y={m.top + 18} class="quad">Shorter stay · more admitted</text>
+				<text x={m.left + iw - 8} y={m.top + 18} text-anchor="end" class="quad">{narrow ? 'Longer · more admitted' : 'Longer stay · more admitted'}</text>
+				<text x={m.left + iw - 8} y={m.top + ih - 10} text-anchor="end" class="quad">{narrow ? 'Longer · fewer admitted' : 'Longer stay · fewer admitted'}</text>
+				<text x={m.left + 8} y={m.top + 18} class="quad">{narrow ? 'Shorter · more admitted' : 'Shorter stay · more admitted'}</text>
 			</g>
 		{/if}
 		{#each [0, 0.25, 0.5, 0.75, 1] as t}
@@ -127,7 +128,7 @@
 			<text x={sx(t)} y={m.top + ih + 18} text-anchor="middle" class="tick">{t} h</text>
 		{/each}
 		<text x={m.left + iw / 2} y={h - 6} text-anchor="middle" class="axis">{stayWindow ? 'Median time in selected window →' : 'Median time in the ED →'}</text>
-		<text transform={`translate(14 ${m.top + ih / 2}) rotate(-90)`} text-anchor="middle" class="axis">{stayWindow ? 'Admitted among selected stays →' : 'Admitted to hospital →'}</text>
+		<text transform={`translate(${narrow ? 10 : 14} ${m.top + ih / 2}) rotate(-90)`} text-anchor="middle" class="axis">{stayWindow ? 'Admitted among selected stays →' : 'Admitted to hospital →'}</text>
 
 		<!-- reference points -->
 		{#each [{ p: base, c: '#e87945', l: 'Non-cardiac' }, { p: card, c: '#2563eb', l: 'All cardiac' }] as ref}
@@ -135,7 +136,9 @@
 				<g role="presentation" onmousemove={(e) => showTip(e, [ref.l, `Median stay ${fmt1(ref.p.x)} h`, `Admitted ${pct(ref.p.y ?? 0)}`, `n ≈ ${fmtInt(ref.p.n)}`])} onmouseleave={hideTip}>
 					<line x1={sx(ref.p.x)} x2={sx(ref.p.x)} y1={m.top} y2={m.top + ih} stroke={ref.c} stroke-dasharray="4 4" opacity="0.5" />
 					<circle cx={sx(ref.p.x)} cy={sy(ref.p.y)} r="7" fill="#fff" stroke={ref.c} stroke-width="3" />
-					<text x={sx(ref.p.x) + 10} y={sy(ref.p.y) - 9} class="ref" style:fill={ref.c}>{ref.l}</text>
+					<!-- non-cardiac label sits below-left so it never collides with the all-cardiac ring -->
+					<text x={ref.l === 'Non-cardiac' ? sx(ref.p.x) - 10 : sx(ref.p.x) + 10} y={ref.l === 'Non-cardiac' ? sy(ref.p.y) + 20 : sy(ref.p.y) - 9}
+						text-anchor={ref.l === 'Non-cardiac' ? 'end' : 'start'} class="ref" style:fill={ref.c}>{ref.l}</text>
 				</g>
 			{/if}
 		{/each}
@@ -160,7 +163,7 @@
 						<path d={diamond(mx, my, rad(r.m.n, v[4]) * 1.15)} fill="#e66101" fill-opacity="0.78" stroke="#fff" stroke-width="2" />
 					{/if}
 					{#if r}{@const lx = Math.max(fx, mx) + rad(r.all.n, v[4]) + 6}
-						{@const tooFar = lx + short(r.g).length * 7.5 > w - 4}
+						{@const tooFar = lx + short(r.g).length * (narrow ? 6.2 : 7.5) > w - 4}
 						<!-- labels that would run off the right edge (e.g. chest pain) go to the left of the bubble instead -->
 						<text x={tooFar ? Math.min(fx, mx) - rad(r.all.n, v[4]) - 6 : lx} y={(fy + my) / 2 + 4} text-anchor={tooFar ? 'end' : 'start'} class="lbl">{short(r.g)}</text>{/if}
 				</g>
@@ -186,5 +189,12 @@
 	.cond.dim { opacity: 0.16; }
 	.cond:hover circle, .cond:hover path, .cond.sel circle, .cond.sel path { fill-opacity: 1; stroke: #172033; }
 	.fade { transition: opacity 0.6s; }
+	@media (max-width: 560px) {
+		.title { font-size: 1rem; }
+		.sub { font-size: 0.74rem; gap: 4px 10px; }
+		.lbl { font-size: 11px; stroke-width: 3px; }
+		.quad, .ref, .axis { font-size: 10px; }
+		.tick { font-size: 10px; }
+	}
 	line { transition: opacity 0.6s; }
 </style>

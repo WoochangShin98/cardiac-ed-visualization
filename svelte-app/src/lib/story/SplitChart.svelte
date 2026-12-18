@@ -81,7 +81,12 @@
 	);
 
 	const x = (v: number) => m.left + ((Math.max(minX, Math.min(v, maxX)) - minX) / (maxX - minX)) * iw;
-	const ticks = $derived(Array.from({ length: maxX - minX + 1 }, (_, i) => minX + i).filter((t) => (maxX - minX <= 12 ? true : t % 2 === 0)));
+	// fewer tick labels when the chart is narrow (phones) so the numbers never run together
+	const tickStep = $derived.by(() => {
+		const span = maxX - minX, room = Math.max(1, Math.floor((w - m.left - m.right) / 34));
+		return [1, 2, 4, 5, 10].find((k) => span / k <= room) ?? 10;
+	});
+	const ticks = $derived(Array.from({ length: maxX - minX + 1 }, (_, i) => minX + i).filter((t) => t % tickStep === 0));
 
 	let brushing = $state(false);
 	let brushStart = $state(0);
@@ -136,7 +141,7 @@
 		{#if activeWindow}
 			<rect class="selection" x={x(activeWindow[0])} y={m.top} width={Math.max(1, x(activeWindow[1]) - x(activeWindow[0]))} height={ih} rx="5" />
 		{/if}
-		<text x={m.left + iw / 2} y={h - 6} class="axis" text-anchor="middle">Hours in the ED · box = middle 50%, tick = median, line = 10th–90th pct</text>
+		<text x={m.left + iw / 2} y={h - 6} class="axis" text-anchor="middle">{w < 560 ? 'Hours in the ED · box = middle 50%' : 'Hours in the ED · box = middle 50%, tick = median, line = 10th–90th pct'}</text>
 
 		{#each geo.current as g0, i}
 			{@const c = cells[i]}
